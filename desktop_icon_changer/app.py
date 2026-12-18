@@ -219,7 +219,7 @@ class DesktopIconChanger:
         self.detail_icon = self._meta_value()
         self.detail_backup = self._meta_value()
 
-        self.origin_preview = mf.Container(
+        self.origin_preview = mf.SquircleContainer(
             key='icon:current-preview',
             width=256,
             height=256,
@@ -229,7 +229,7 @@ class DesktopIconChanger:
             alignment=mf.Alignment.CENTER,
             content=self._preview_placeholder(),
         )
-        self.new_preview = mf.Container(
+        self.new_preview = mf.SquircleContainer(
             key='icon:new-preview',
             width=256,
             height=256,

@@ -10,7 +10,7 @@ GALLERY_TILE_WIDTH = 132
 GALLERY_TILE_SPACING = mf.SPACE_2
 GALLERY_LIST_PADDING = mf.SPACE_1
 GALLERY_DIALOG_PADDING = mf.SPACE_6
-GALLERY_OUTER_MARGIN = mf.SPACE_6
+GALLERY_OUTER_MARGIN = mf.SPACE_8 * 3
 
 
 def _gallery_columns(page: mf.Page) -> int:
@@ -21,7 +21,7 @@ def _gallery_columns(page: mf.Page) -> int:
     available_grid_width = (
         available_dialog_width
         - 2 * (GALLERY_DIALOG_PADDING + GALLERY_LIST_PADDING)
-        - mf.SCROLLBAR_WIDTH
+        - mf.SCROLLBAR_GUTTER
     )
     columns = int(
         (available_grid_width + GALLERY_TILE_SPACING)
@@ -192,7 +192,7 @@ class PreviewGalleryDialog(mf.Dialog):
             side_padding * 2
             + max_cols * GALLERY_TILE_WIDTH
             + (max_cols - 1) * GALLERY_TILE_SPACING
-            + mf.SCROLLBAR_WIDTH
+            + mf.SCROLLBAR_GUTTER
         )
         content_width = gallery_dialog_width - 2 * GALLERY_DIALOG_PADDING
 
@@ -232,14 +232,4 @@ class PreviewGalleryDialog(mf.Dialog):
                     ),
                 )
             ),
-            actions=[
-                _themed(
-                    mf.Button(
-                        key='gallery:close',
-                        content='Close',
-                        variant=mf.ButtonVariant.OUTLINE,
-                        on_click=lambda e: self.host_page.pop_dialog(),
-                    )
-                )
-            ],
         )
