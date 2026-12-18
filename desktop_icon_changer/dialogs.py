@@ -111,6 +111,84 @@ class ElevationDialog(mf.Dialog):
         )
 
 
+class ShortcutBadgeDialog(mf.Dialog):
+    """Danger confirmation before changing Explorer's shortcut overlay."""
+
+    def __init__(self, page: mf.Page, hide: bool, on_continue) -> None:
+        self.host_page = page
+        self._on_continue = on_continue
+
+        def proceed() -> None:
+            self.host_page.pop_dialog()
+            self._on_continue()
+
+        action = 'Hide shortcut arrow badges' if hide else 'Restore shortcut arrow badges'
+        super().__init__(
+            modal=True,
+            title=mf.Row(
+                [
+                    mf.Icon(
+                        mf.LucideIcons.TRIANGLE_ALERT,
+                        color=mf.Colors.ERROR,
+                    ),
+                    mf.Text(
+                        action,
+                        size=mf.FONT_SIZE_LG,
+                        weight=mf.FontWeight.BOLD,
+                    ),
+                ],
+                spacing=mf.SPACE_2,
+            ),
+            content=_themed(
+                mf.Container(
+                    width=460,
+                    content=mf.Column(
+                        [
+                            mf.Alert(
+                                variant=mf.AlertVariant.DESTRUCTIVE,
+                                icon=mf.LucideIcons.CIRCLE_ALERT,
+                                title='Dangerous operation',
+                                description=(
+                                    'This changes the Windows Explorer Shell Icons '
+                                    'registry value (29) and restarts explorer.exe. '
+                                    'Your desktop and taskbar will disappear briefly.'
+                                ),
+                            ),
+                            mf.Text(
+                                'A Windows UAC prompt will appear. The original '
+                                'overlay value is backed up, so toggling this '
+                                'switch again restores it.',
+                                size=mf.FONT_SIZE_XS,
+                                color=MUTED,
+                            ),
+                        ],
+                        spacing=mf.SPACE_2,
+                        tight=True,
+                    ),
+                )
+            ),
+            actions=[
+                _themed(
+                    mf.Button(
+                        key='dialog:cancel',
+                        content='Cancel',
+                        variant=mf.ButtonVariant.OUTLINE,
+                        on_click=lambda e: self.host_page.pop_dialog(),
+                    )
+                ),
+                _themed(
+                    mf.Button(
+                        key='dialog:badge-confirm',
+                        content='Hide badges' if hide else 'Restore badges',
+                        leading=mf.LucideIcons.TRIANGLE_ALERT,
+                        variant=mf.ButtonVariant.DESTRUCTIVE,
+                        on_click=lambda e: proceed(),
+                    )
+                ),
+            ],
+        )
+
+
 class PreviewGalleryDialog(mf.Dialog):
     """macOS-launcher-like grid of every shortcut icon."""
 

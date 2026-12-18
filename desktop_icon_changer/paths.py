@@ -39,5 +39,13 @@ class AppPaths:
     def template_icon(self) -> Path:
         return self.package_dir / 'icon_template.ico'
 
+    @property
+    def badge_state_file(self) -> Path:
+        return self.data_dir / 'shortcut_badge.json'
+
+    @property
+    def blank_badge_icon(self) -> Path:
+        return self.data_dir / 'blank_shortcut_badge.ico'
+
     def ensure_data_dir(self) -> None:
         self.backups_dir.mkdir(parents=True, exist_ok=True)

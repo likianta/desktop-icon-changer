@@ -18,9 +18,11 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -38,6 +40,11 @@ PUBLIC_DESKTOP = Path(r'C:\Users\Public\Desktop')
 SCOPE_USER = 'user'
 SCOPE_PUBLIC = 'public'
 
+SHELL_ICONS_SUBKEY = (
+    r'SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons'
+)
+SHORTCUT_OVERLAY_VALUE = '29'
+
 _ICON_RE = re.compile(
     r'^\s*(?:"(?P<quoted>[^"]*)"|(?P<plain>[^,]*?))\s*(?:,\s*(?P<index>-?\d+))?\s*$'
 )
@@ -51,6 +58,10 @@ param(
     [string]$CopyFrom = '',
     [string]$CopyTo = '',
     [string]$FixList = '',
+    [string]$SetShellIcon = '',
+    [string]$ShellIcon = '',
+    [string]$ShellIconKind = '',
+    [string]$DeleteShellIcon = '',
     [string]$Out = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -79,6 +90,23 @@ try {
     if ($FixList -and (Test-Path -LiteralPath $FixList)) {
         foreach ($path in (Get-Content -LiteralPath $FixList)) {
             if ($path) { try { & icacls.exe $path /reset 2>$null | Out-Null } catch {} }
+        }
+        $result.ok = $true
+    }
+    $shellIconsKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons'
+    if ($SetShellIcon -eq '1') {
+        if (!(Test-Path $shellIconsKey)) {
+            New-Item -Path $shellIconsKey -Force | Out-Null
+        }
+        $propType = 'String'
+        if ($ShellIconKind -eq 'expand') { $propType = 'ExpandString' }
+        New-ItemProperty -Path $shellIconsKey -Name '29' -Value $ShellIcon -PropertyType $propType -Force | Out-Null
+        $result.ok = $true
+        try { $result.icon = [string](Get-ItemProperty -Path $shellIconsKey -Name '29').'29' } catch {}
+    }
+    if ($DeleteShellIcon -eq '1') {
+        if (Test-Path $shellIconsKey) {
+            Remove-ItemProperty -Path $shellIconsKey -Name '29' -ErrorAction SilentlyContinue
         }
         $result.ok = $true
     }
@@ -628,6 +656,164 @@ def refresh_icon_cache() -> bool:
     except AttributeError, OSError:
         pass
     return ok
+
+
+def _write_blank_ico(path: Path) -> None:
+    """Writes a fully transparent 16x16 .ico used to hide shortcut arrows."""
+    size = 16
+    xor_bitmap = bytes(size * size * 4)
+    and_mask = bytes(4 * size)
+    dib = (
+        struct.pack(
+            '<IiiHHIIiiII',
+            40,
+            size,
+            size * 2,
+            1,
+            32,
+            0,
+            len(xor_bitmap) + len(and_mask),
+            0,
+            0,
+            0,
+            0,
+        )
+        + xor_bitmap
+        + and_mask
+    )
+    header = struct.pack('<HHH', 0, 1, 1)
+    entry = struct.pack(
+        '<BBBBHHII', size, size, 0, 0, 1, 32, len(dib), len(header) + 16
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(header + entry + dib)
+
+
+def _read_shortcut_overlay_registry() -> tuple[dict, str]:
+    try:
+        import winreg
+
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE, SHELL_ICONS_SUBKEY, 0, winreg.KEY_READ
+            ) as key:
+                value, kind = winreg.QueryValueEx(key, SHORTCUT_OVERLAY_VALUE)
+        except FileNotFoundError:
+            return {'exists': False, 'value': '', 'kind': 0}, ''
+        except OSError as exc:
+            return {}, str(exc)
+        return {'exists': True, 'value': str(value), 'kind': int(kind)}, ''
+    except OSError as exc:
+        return {}, str(exc)
+
+
+def _read_badge_state(paths: AppPaths) -> dict:
+    return _read_json_result(paths.badge_state_file)
+
+
+def shortcut_badge_hidden(paths: AppPaths) -> bool:
+    """True when our blank overlay icon is currently installed."""
+    state = _read_badge_state(paths)
+    return bool(state.get('applied'))
+
+
+def restart_explorer() -> bool:
+    """Restarts explorer.exe so the shell toolbar picks up the overlay change."""
+    try:
+        subprocess.run(
+            ['taskkill', '/F', '/IM', 'explorer.exe'],
+            capture_output=True,
+            creationflags=CREATE_NO_WINDOW,
+            check=False,
+        )
+    except OSError:
+        return False
+    time.sleep(0.8)
+    try:
+        subprocess.Popen(['explorer.exe'], creationflags=CREATE_NO_WINDOW)
+        return True
+    except OSError:
+        return False
+
+
+def set_shortcut_badge_hidden(paths: AppPaths, hide: bool) -> ActionResult:
+    """Hides or restores the shortcut arrow overlay (requires Administrator).
+
+    Hiding sets `HKLM\\...\\Explorer\\Shell Icons\\29` to a transparent icon and
+    restores the previous value (or removes the value) when toggled back.
+    Windows only refreshes this overlay after Explorer restarts, so this is a
+    dangerous operation.
+    """
+    paths.ensure_data_dir()
+    state = _read_badge_state(paths)
+    if hide:
+        if state.get('applied'):
+            return ActionResult(True, 'Shortcut arrow badges are already hidden.')
+        original, error = _read_shortcut_overlay_registry()
+        if error:
+            return ActionResult(
+                False, f'Could not read the Explorer Shell Icons key: {error}'
+            )
+        blank_icon = paths.blank_badge_icon
+        _write_blank_ico(blank_icon)
+        ok, detail, _ = _run_elevated(
+            {
+                'SetShellIcon': '1',
+                'ShellIcon': str(blank_icon),
+                'ShellIconKind': 'string',
+            }
+        )
+        if not ok:
+            return ActionResult(
+                False, f'Could not hide shortcut arrow badges: {detail}'
+            )
+        state_file = paths.badge_state_file
+        state_file.write_text(
+            json.dumps(
+                {
+                    'applied': True,
+                    'original': original,
+                    'blankIcon': str(blank_icon),
+                    'appliedAt': datetime.now().isoformat(timespec='seconds'),
+                },
+                indent=2,
+                ensure_ascii=False,
+            ),
+            encoding='utf-8',
+        )
+        restart_explorer()
+        return ActionResult(
+            True,
+            'Shortcut arrow badges hidden. Windows Explorer was restarted; '
+            'the desktop and taskbar may flicker briefly. Toggle again to restore.',
+            refreshed=True,
+        )
+
+    if not state.get('applied'):
+        return ActionResult(True, 'Shortcut arrow badges are already shown.')
+    original = state.get('original') or {}
+    if original.get('exists'):
+        kind = 'expand' if int(original.get('kind') or 1) == 2 else 'string'
+        params = {
+            'SetShellIcon': '1',
+            'ShellIcon': str(original.get('value') or ''),
+            'ShellIconKind': kind,
+        }
+    else:
+        params = {'DeleteShellIcon': '1'}
+    ok, detail, _ = _run_elevated(params)
+    if not ok:
+        return ActionResult(
+            False, f'Could not restore shortcut arrow badges: {detail}'
+        )
+    paths.badge_state_file.unlink(missing_ok=True)
+    restart_explorer()
+    return ActionResult(
+        True,
+        'Shortcut arrow badges restored. Windows Explorer was restarted; '
+        'the desktop and taskbar may flicker briefly.',
+        refreshed=True,
+    )
 
 
 def pick_ico_file(initial_dir: str = '') -> str:

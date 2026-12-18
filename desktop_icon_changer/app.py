@@ -16,6 +16,7 @@ import marioflet as mf
 
 from .dialogs import ElevationDialog
 from .dialogs import PreviewGalleryDialog
+from .dialogs import ShortcutBadgeDialog
 from .icons import ensure_icons
 from .icons import ico_preview_png
 from .paths import AppPaths
@@ -33,6 +34,8 @@ from .shortcuts import refresh_icon_cache
 from .shortcuts import repair_elevation
 from .shortcuts import restore_latest
 from .shortcuts import scan_desktops
+from .shortcuts import set_shortcut_badge_hidden
+from .shortcuts import shortcut_badge_hidden
 
 MUTED = mf.Colors.ON_SURFACE_VARIANT
 GREEN = mf.Colors.GREEN_700
@@ -97,6 +100,7 @@ class DesktopIconChanger:
         self.busy = False
         self.icon_images: dict[str, bytes] = {}
         self._new_preview_cache: dict[tuple[str, int], bytes | None] = {}
+        self.badge_hidden = shortcut_badge_hidden(self.paths)
 
         # Header
         self.count_text = mf.Text('', size=mf.FONT_SIZE_XS, color=MUTED)
@@ -126,6 +130,19 @@ class DesktopIconChanger:
             hover_color=mf.Colors.PRIMARY,
             tooltip='Repair elevation ACLs',
             on_click=lambda e: self.request_repair_elevation(),
+        )
+        self.badge_button = mf.IconButton(
+            key='header:shortcut-badge',
+            icon=(
+                mf.LucideIcons.BADGE_X
+                if self.badge_hidden
+                else mf.LucideIcons.BADGE
+            ),
+            variant=mf.ButtonVariant.GHOST,
+            color=mf.Colors.ERROR,
+            hover_color=mf.Colors.ERROR,
+            tooltip='Dangerous: toggle shortcut arrow badges',
+            on_click=lambda e: self.request_toggle_shortcut_badge(),
         )
         self.gallery_button = mf.IconButton(
             key='header:gallery',
@@ -541,6 +558,7 @@ class DesktopIconChanger:
                     self.scan_button,
                     self.cache_button,
                     self.repair_button,
+                    self.badge_button,
                     self.gallery_button,
                     self.data_button,
                     self.theme_button,
@@ -669,6 +687,13 @@ class DesktopIconChanger:
 
     def render(self) -> None:
         self.backups = all_backups(self.paths)
+        self.badge_hidden = shortcut_badge_hidden(self.paths)
+        self.badge_button.icon = (
+            mf.LucideIcons.BADGE_X
+            if self.badge_hidden
+            else mf.LucideIcons.BADGE
+        )
+        self.badge_button.disabled = self.busy
         self.render_list()
         self.render_details()
 
@@ -1045,6 +1070,41 @@ class DesktopIconChanger:
         except Exception as exc:  # noqa: BLE001 - shown to the user
             result = ActionResult(False, f'Unexpected failure: {exc}')
         self.busy = False
+        self.render()
+        self.set_result(result.message, 'ok' if result.ok else 'error')
+
+    def request_toggle_shortcut_badge(self) -> None:
+        if self.busy:
+            return
+        hide = not self.badge_hidden
+        self.page.show_dialog(
+            ShortcutBadgeDialog(
+                self.page,
+                hide=hide,
+                on_confirm=lambda: self.page.run_task(
+                    self.toggle_badge_task, hide
+                ),
+            )
+        )
+
+    async def toggle_badge_task(self, hide: bool) -> None:
+        self.busy = True
+        self.render()
+        self.set_result(
+            'Hiding shortcut arrow badges …'
+            if hide
+            else 'Restoring shortcut arrow badges …',
+            'info',
+        )
+        try:
+            result = await asyncio.to_thread(
+                set_shortcut_badge_hidden, self.paths, hide
+            )
+        except Exception as exc:  # noqa: BLE001 - shown in result bar
+            result = ActionResult(False, f'Unexpected failure: {exc}')
+        self.busy = False
+        if result.ok:
+            self.badge_hidden = hide
         self.render()
         self.set_result(result.message, 'ok' if result.ok else 'error')
 
