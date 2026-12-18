@@ -1,0 +1,6 @@
+/*.log
+/.*/
+/dist/
+/extracted_icons/
+__pycache__/
+.DS_Store

@@ -1,0 +1,176 @@
+# Desktop Icon Changer
+
+A small Windows desktop app for customizing shortcut icons. It lists the
+shortcuts on your desktop (personal and public), previews the icon each
+shortcut currently points to, and lets you replace that icon with an `.ico`
+file of your choice. Every change is backed up first, so it can be restored
+from the same window.
+
+Built with [Flet](https://flet.dev) and
+[flet-shadcn-ui](https://pypi.org/project/flet-shadcn-ui/), with a custom
+shadcn theme and squircle (continuous-corner) styling powered by
+[marioflet](https://github.com/likianta/marioflet).
+
+## Features
+
+- Lists shortcuts from `%USERPROFILE%\Desktop` and
+  `C:\Users\Public\Desktop`, sorted alphabetically and badged with their
+  scope (`user` / `public`).
+- Shows each shortcut's target, current `IconLocation`, and status badges
+  (`user`, `public`, `custom`, `edited`, `dead link`, etc.).
+- Live previews of the current icon and the new icon, with a file picker
+  (click the **New icon** card) or the bundled template icon.
+- Applies an `.ico` file by rewriting the shortcut's `IconLocation` through
+  the Windows Shell (`WScript.Shell`), leaving the target, arguments and
+  working directory untouched.
+- Automatic timestamped backups of every modified `.lnk`, with one-click
+  restore of the latest backup per shortcut.
+- Handles protected shortcuts: writes to the public desktop (or shortcuts
+  with administrator-only ACLs) are performed through a single elevated
+  PowerShell process, with a UAC prompt.
+- **Repair elevation** action to reset inherited ACLs on shortcuts that
+  require administrator rights.
+- Refresh Windows' icon cache (`ie4uinit.exe -show`) without restarting
+  Explorer.
+- Shortcut gallery dialog with all desktop icons in a macOS-launcher-style
+  grid.
+- Instant search by name, target or icon path.
+- Light and dark theme toggle; custom Lucide icon set and shadcn-style
+  controls.
+- Opens the app's data folder directly from the toolbar.
+
+## Requirements
+
+- Windows 10 or Windows 11
+- Python 3.14+
+- [uv](https://docs.astral.sh/uv/)
+- [marioflet](https://github.com/likianta/marioflet) `>=0.1.0a9` and its
+  prebuilt debug Flet client (see [Setup](#setup))
+- Visual Studio Build Tools with the Desktop C++ workload is only needed if
+  you build the marioflet debug client yourself
+
+## Setup
+
+### 1. Install Python dependencies
+
+```powershell
+git clone <this-repo> desktop-icon-changer
+cd desktop-icon-changer
+uv sync
+```
+
+`marioflet` is fetched from the configured `likianta` package index
+(`http://localhost:2131/` in `pyproject.toml`). Adjust the index or point the
+dependency at a local checkout if you use a different environment.
+
+### 2. Prepare the marioflet debug client
+
+`marioflet` runs a debug build of Flet's Flutter client with Marionette
+compiled in. Build it once from the marioflet repository (see the marioflet
+README for prerequisites):
+
+```powershell
+# from the marioflet repository
+uv run python -m marioflet build -o bin/0.1.0a9
+```
+
+The build writes `marioflet_debug.exe` plus its runtime files into the target
+directory. Without `-o`, it goes to `~/.marioflet/<version>/`. The app finds
+that default location automatically; otherwise pass `-b` when launching.
+
+## Run
+
+```powershell
+# uses ~/.marioflet/<version>/marioflet_debug.exe by default
+uv run python -m marioflet dev app.py -p 2002
+
+# or point at a specific debug client directory / executable
+uv run python -m marioflet dev app.py -p 2002 -b C:\path\to\marioflet_debug.exe
+```
+
+The app starts its local web server and opens the debug Flet client. Changes
+to the Python files are hot-reloaded by Flet. Use
+`uv run python -m marioflet stop` to stop the dev session.
+
+> The Flet watcher should ignore the runtime data folder; when starting
+> manually include `--ignore-dirs extracted_icons` if your version does not
+> add it automatically.
+
+## Usage
+
+1. Wait for the initial scan of the user and public desktops.
+2. Select a shortcut in the left list. Its current icon, target path and
+   `IconLocation` appear in the right pane.
+3. Set the new icon:
+   - click the **New icon** preview card to browse for an `.ico` file, or
+   - click **Use template** to use the bundled `icon_template.ico`.
+4. Click **Apply icon**. If the shortcut is on the public desktop (or is
+   otherwise write-protected), approve the UAC prompt.
+5. Use **Restore backup** to roll the selected shortcut back to its most
+   recent backup.
+
+### Toolbar actions
+
+| Action | Description |
+| --- | --- |
+| Rescan | Re-read both desktop folders and refresh the list. |
+| Refresh icon cache | Runs `ie4uinit.exe -show` so Explorer picks up icon changes. |
+| Repair elevation | Resets inherited ACLs on shortcuts that need administrator rights. |
+| Gallery | Opens the shortcut gallery dialog. |
+| Open data folder | Opens `extracted_icons/` next to the app. |
+| Theme toggle | Switches between light and dark themes. |
+
+The search box filters shortcuts by name, target path or icon path.
+
+## Data and backups
+
+Runtime files live in `extracted_icons/` next to `app.py`:
+
+- `extracted_icons/icons/` — cached PNG previews of shortcut icons.
+- `extracted_icons/backups/` — timestamped `.lnk` backups created before
+  every modification.
+
+This folder is excluded from git (`.gitignore`). Deleting it only clears the
+preview cache and restore history; it does not affect your desktop shortcuts.
+
+## Tech notes
+
+- **Flet 1.x** provides the Python UI layer and the Flutter-rendered desktop
+  client.
+- **flet-shadcn-ui** supplies shadcn/ui-style widgets (`Button`, `Input`,
+  `Badge`, Lucide icons, etc.).
+- **marioflet** provides the instrumented debug client used for development
+  and Marionette MCP-based inspection, plus the custom `ShadcnTheme` and
+  `SquircleContainer` controls used for the blue Material-integrated shadcn
+  theme and continuous-corner surfaces.
+- Shortcut `IconLocation` values are read and written through Windows'
+  `WScript.Shell` COM object, which is the same mechanism Explorer uses.
+- Icon previews are extracted through Win32 (`user32`/`gdi32`) and decoded
+  with Pillow; `.ico` files are rendered directly from the image data.
+- Public-desktop writes and permission repairs are dispatched to a single
+  elevated PowerShell process so the user sees one UAC prompt.
+
+## Project structure
+
+```text
+desktop-icon-changer/
+├─ app.py               main Flet UI and application logic
+├─ dic_dialogs.py       elevation confirmation and gallery dialogs
+├─ dic_icons.py         icon extraction, caching and PNG previews
+├─ dic_paths.py         runtime folder layout
+├─ dic_shortcuts.py     scan/apply/restore/repair .lnk operations
+├─ icon_template.ico    bundled template icon
+├─ extracted_icons/     runtime cache and backups (git-ignored)
+├─ pyproject.toml
+└─ README.md
+```
+
+## Limitations
+
+- Windows only: the app relies on `.lnk` shortcuts, the Windows Shell COM
+  object, and Win32 icon APIs.
+- Replacing icons on the public desktop requires administrator approval.
+- Some applications cache or lock their shortcut icons; use **Refresh icon
+  cache** or restart Explorer if a changed icon is not shown immediately.
+- This repository does not include packaging, installers, code signing, or
+  auto-update support.

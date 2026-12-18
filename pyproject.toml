@@ -1,0 +1,48 @@
+[project]
+name = "desktop-icon-changer"
+version = "0.1.0"
+description = "A Windows desktop utility for replacing shortcut icons."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "flet-shadcn-ui>=1.1.4",
+    "marioflet>=0.1.0a9",
+    "pillow>=11.0.0",
+    "pywin32>=311; sys_platform == 'win32'",
+]
+
+[tool.ruff]
+line-length = 80
+
+[tool.ruff.format]
+quote-style = "single"
+skip-magic-trailing-comma = true
+
+[tool.ruff.lint]
+ignore = ["E701", "UP032"]
+
+[tool.ruff.lint.isort]
+force-single-line = true
+relative-imports-order = "closest-to-furthest"
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+
+[tool.ruff.lint.pycodestyle]
+max-line-length = 83
+
+[tool.uv]
+prerelease = "allow"
+
+[[tool.uv.index]]
+name = "tsinghua"
+url = "https://pypi.tuna.tsinghua.edu.cn/simple/"
+default = true
+
+[[tool.uv.index]]
+name = "likianta"
+url = "http://localhost:2131/"
+explicit = true
+
+[tool.uv.sources]
+marioflet = { index = "likianta" }
