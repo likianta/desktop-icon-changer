@@ -115,6 +115,8 @@ class DesktopIconChanger:
             key='header:scan',
             icon=shad.LucideIcons.REFRESH_CW,
             variant=shad.ButtonVariant.GHOST,
+            color=ft.Colors.PRIMARY,
+            hover_color=ft.Colors.PRIMARY,
             tooltip='Re-read both desktop folders',
             on_click=lambda e: self.page.run_task(self.scan),
         )
@@ -122,6 +124,8 @@ class DesktopIconChanger:
             key='header:refresh-icons',
             icon=shad.LucideIcons.SPARKLES,
             variant=shad.ButtonVariant.GHOST,
+            color=ft.Colors.PRIMARY,
+            hover_color=ft.Colors.PRIMARY,
             tooltip='ie4uinit.exe -show',
             on_click=lambda e: self.refresh_cache(),
         )
@@ -129,6 +133,8 @@ class DesktopIconChanger:
             key='header:repair-elevation',
             icon=shad.LucideIcons.SHIELD,
             variant=shad.ButtonVariant.GHOST,
+            color=ft.Colors.PRIMARY,
+            hover_color=ft.Colors.PRIMARY,
             tooltip='Reset inherited ACLs on shortcuts that require elevation',
             on_click=lambda e: self.request_repair_elevation(),
         )
@@ -136,6 +142,8 @@ class DesktopIconChanger:
             key='header:gallery',
             icon=shad.LucideIcons.LAYOUT_GRID,
             variant=shad.ButtonVariant.GHOST,
+            color=ft.Colors.PRIMARY,
+            hover_color=ft.Colors.PRIMARY,
             tooltip='Preview all shortcut icons',
             on_click=lambda e: self.open_gallery(),
         )
@@ -143,6 +151,8 @@ class DesktopIconChanger:
             key='header:open-data',
             icon=shad.LucideIcons.FOLDER_OPEN,
             variant=shad.ButtonVariant.GHOST,
+            color=ft.Colors.PRIMARY,
+            hover_color=ft.Colors.PRIMARY,
             tooltip=str(self.paths.data_dir),
             on_click=lambda e: self.open_data_dir(),
         )
@@ -150,6 +160,8 @@ class DesktopIconChanger:
             key='header:theme',
             icon=shad.LucideIcons.MOON,
             variant=shad.ButtonVariant.GHOST,
+            color=ft.Colors.PRIMARY,
+            hover_color=ft.Colors.PRIMARY,
             tooltip='Toggle light/dark theme',
             on_click=self.toggle_theme_mode,
         )
@@ -228,7 +240,7 @@ class DesktopIconChanger:
             height=256,
             border_radius=RADIUS_MD,
             bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
-            border=ft.Border.all(1.5, ft.Colors.PRIMARY),
+            border=ft.Border.all(2, ft.Colors.PRIMARY),
             alignment=ft.Alignment.CENTER,
             on_click=lambda e: self.page.run_task(self.browse_icon),
             content=self._preview_placeholder(
@@ -255,7 +267,6 @@ class DesktopIconChanger:
             content='Apply icon',
             leading=shad.LucideIcons.CHECK,
             size=shad.ButtonSize.SM,
-            height=38,
             on_click=lambda e: self.request_apply(),
         )
         self.restore_button = shad.Button(
@@ -264,7 +275,6 @@ class DesktopIconChanger:
             leading=shad.LucideIcons.ROTATE_CCW,
             variant=shad.ButtonVariant.OUTLINE,
             size=shad.ButtonSize.SM,
-            height=38,
             on_click=lambda e: self.request_restore(),
         )
         self.result_text = ft.Text(
@@ -742,7 +752,7 @@ class DesktopIconChanger:
             if selected
             else ft.Colors.SURFACE_CONTAINER_LOW,
             border=ft.Border.all(
-                1.5 if selected else 1,
+                2 if selected else 1,
                 ft.Colors.PRIMARY if selected else ft.Colors.OUTLINE_VARIANT,
             ),
             content=ft.Row(

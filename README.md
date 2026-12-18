@@ -6,6 +6,8 @@ shortcut currently points to, and lets you replace that icon with an `.ico`
 file of your choice. Every change is backed up first, so it can be restored
 from the same window.
 
+![](./.images/screenshot.png)
+
 Built with [Flet](https://flet.dev) and
 [flet-shadcn-ui](https://pypi.org/project/flet-shadcn-ui/), with a custom
 shadcn theme and squircle (continuous-corner) styling powered by
@@ -42,9 +44,9 @@ shadcn theme and squircle (continuous-corner) styling powered by
 ## Requirements
 
 - Windows 10 or Windows 11
-- Python 3.14+
+- Python 3.12+
 - [uv](https://docs.astral.sh/uv/)
-- [marioflet](https://github.com/likianta/marioflet) `>=0.1.0a9` and its
+- [marioflet](https://github.com/likianta/marioflet) `>=0.1.0a10` and its
   prebuilt debug Flet client (see [Setup](#setup))
 - Visual Studio Build Tools with the Desktop C++ workload is only needed if
   you build the marioflet debug client yourself
@@ -71,7 +73,7 @@ README for prerequisites):
 
 ```powershell
 # from the marioflet repository
-uv run python -m marioflet build -o bin/0.1.0a9
+uv run python -m marioflet build -o bin/0.1.0a10
 ```
 
 The build writes `marioflet_debug.exe` plus its runtime files into the target
@@ -80,21 +82,27 @@ that default location automatically; otherwise pass `-b` when launching.
 
 ## Run
 
+Launch the entry module by its import path:
+
 ```powershell
 # uses ~/.marioflet/<version>/marioflet_debug.exe by default
-uv run python -m marioflet dev app.py -p 2002
+uv run python -m marioflet dev desktop_icon_changer.app -p 2002
 
 # or point at a specific debug client directory / executable
-uv run python -m marioflet dev app.py -p 2002 -b C:\path\to\marioflet_debug.exe
+uv run python -m marioflet dev desktop_icon_changer.app -p 2002 `
+  -b C:\path\to\marioflet_debug.exe
 ```
 
-The app starts its local web server and opens the debug Flet client. Changes
-to the Python files are hot-reloaded by Flet. Use
+`desktop_icon_changer.app` is passed to `flet run` as a module
+(`flet run -m`), so the package's relative imports (`from .paths import ...`)
+work correctly. The app starts its local web server and opens the debug Flet
+client; changes to Python files are hot-reloaded by Flet. Use
 `uv run python -m marioflet stop` to stop the dev session.
 
-> The Flet watcher should ignore the runtime data folder; when starting
-> manually include `--ignore-dirs extracted_icons` if your version does not
-> add it automatically.
+> The Flet watcher follows the `desktop_icon_changer` package. The runtime
+> `extracted_icons/` folder lives at the project root, outside the watched
+> tree; pass `--ignore-dirs extracted_icons` if you run `flet run` directly
+> in a way that watches the project root.
 
 ## Usage
 
@@ -117,14 +125,14 @@ to the Python files are hot-reloaded by Flet. Use
 | Refresh icon cache | Runs `ie4uinit.exe -show` so Explorer picks up icon changes. |
 | Repair elevation | Resets inherited ACLs on shortcuts that need administrator rights. |
 | Gallery | Opens the shortcut gallery dialog. |
-| Open data folder | Opens `extracted_icons/` next to the app. |
+| Open data folder | Opens `extracted_icons/` at the project root. |
 | Theme toggle | Switches between light and dark themes. |
 
 The search box filters shortcuts by name, target path or icon path.
 
 ## Data and backups
 
-Runtime files live in `extracted_icons/` next to `app.py`:
+Runtime files live in `extracted_icons/` at the project root:
 
 - `extracted_icons/icons/` — cached PNG previews of shortcut icons.
 - `extracted_icons/backups/` — timestamped `.lnk` backups created before
@@ -154,14 +162,17 @@ preview cache and restore history; it does not affect your desktop shortcuts.
 
 ```text
 desktop-icon-changer/
-├─ app.py               main Flet UI and application logic
-├─ dic_dialogs.py       elevation confirmation and gallery dialogs
-├─ dic_icons.py         icon extraction, caching and PNG previews
-├─ dic_paths.py         runtime folder layout
-├─ dic_shortcuts.py     scan/apply/restore/repair .lnk operations
-├─ icon_template.ico    bundled template icon
-├─ extracted_icons/     runtime cache and backups (git-ignored)
+├─ desktop_icon_changer/
+│  ├─ __init__.py
+│  ├─ app.py               main Flet UI and application logic
+│  ├─ dialogs.py           elevation confirmation and gallery dialogs
+│  ├─ icons.py             icon extraction, caching and PNG previews
+│  ├─ paths.py             runtime folder layout
+│  ├─ shortcuts.py         scan/apply/restore/repair .lnk operations
+│  └─ icon_template.ico    bundled template icon
+├─ extracted_icons/        runtime cache and backups (git-ignored)
 ├─ pyproject.toml
+├─ uv.lock
 └─ README.md
 ```
 
