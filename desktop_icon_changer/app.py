@@ -227,8 +227,6 @@ class DesktopIconChanger:
         self.detail_title = mf.Text(
             '', size=mf.FONT_SIZE_LG, weight=mf.FontWeight.BOLD
         )
-        self.detail_scope = mf.Container(visible=False)
-        self.detail_chips = mf.Row(spacing=mf.SPACE_2, wrap=True)
         self.detail_lnk = self._meta_value()
         self.detail_target = self._meta_value()
         self.detail_args = self._meta_value()
@@ -338,8 +336,7 @@ class DesktopIconChanger:
         )
         self.details = mf.Column(
             [
-                mf.Row([self.detail_title, self.detail_scope], spacing=mf.SPACE_2),
-                self.detail_chips,
+                self.detail_title,
                 mf.Row(
                     [
                         mf.Column(
@@ -443,10 +440,6 @@ class DesktopIconChanger:
         self.page.theme_mode = mf.ThemeMode.LIGHT
         self.page.padding = 0
         self.page.spacing = 0
-        self.page.window.width = 1180
-        self.page.window.height = 800
-        self.page.window.min_width = 900
-        self.page.window.min_height = 540
 
         self.page.add(
             mf.ShadcnTheme(
@@ -871,25 +864,6 @@ class DesktopIconChanger:
             return
 
         self.detail_title.value = item.display_name
-        self.detail_scope.content = _chip(
-            item.scope,
-            mf.Colors.PRIMARY
-            if item.scope == SCOPE_USER
-            else mf.Colors.SECONDARY,
-        )
-        self.detail_scope.visible = True
-
-        chips: list[mf.Control] = [
-            _chip(
-                KIND_LABEL.get(item.icon_kind, item.icon_kind),
-                KIND_COLOR.get(item.icon_kind, MUTED),
-            )
-        ]
-        if item.state in STATE_LABEL:
-            chips.append(
-                _chip(STATE_LABEL[item.state], STATE_COLOR[item.state])
-            )
-        self.detail_chips.controls = chips
 
         self.detail_lnk.value = str(item.lnk_path)
         self.detail_target.value = item.target or '(no file target)'
@@ -1159,4 +1133,11 @@ def main(page: mf.Page) -> None:
 
 
 if __name__ == '__main__':
+    mf.configure_window(
+        width=1170,
+        height=840,
+        min_width=900,
+        min_height=540,
+        center=True,
+    )
     mf.run(main)

@@ -271,7 +271,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "marioflet", specifier = ">=0.1.0a19", index = "http://localhost:2131/" },
+    { name = "marioflet", specifier = ">=0.1.0a21", index = "http://localhost:2131/" },
     { name = "pillow", specifier = ">=11.0.0" },
     { name = "pywin32", marker = "sys_platform == 'win32'", specifier = ">=311" },
 ]
@@ -516,7 +516,7 @@ wheels = [
 
 [[package]]
 name = "marioflet"
-version = "0.1.0a19"
+version = "0.1.0a21"
 source = { registry = "http://localhost:2131/" }
 dependencies = [
     { name = "argsense" },
@@ -528,7 +528,7 @@ dependencies = [
     { name = "neoprint" },
 ]
 wheels = [
-    { url = "http://localhost:2131/marioflet/marioflet-0.1.0a19-py3-none-any.whl" },
+    { url = "http://localhost:2131/marioflet/marioflet-0.1.0a21-py3-none-any.whl" },
 ]
 
 [[package]]
