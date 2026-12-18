@@ -5,7 +5,8 @@ description = "A Windows desktop utility for replacing shortcut icons."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "marioflet>=0.1.0a21",
+    "argsense>=3.1.3",
+    "marioflet>=0.1.0a22",
     "pillow>=11.0.0",
     "pywin32>=311; sys_platform == 'win32'",
 ]
@@ -44,4 +45,5 @@ url = "http://localhost:2131/"
 explicit = true
 
 [tool.uv.sources]
+argsense = { index = "likianta" }
 marioflet = { index = "likianta" }
