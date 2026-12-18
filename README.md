@@ -47,7 +47,7 @@ and squircle (continuous-corner) styling.
 - Windows 10 or Windows 11
 - Python 3.12+
 - [uv](https://docs.astral.sh/uv/)
-- [marioflet](https://github.com/likianta/marioflet) `>=0.1.0a16` and its
+- [marioflet](https://github.com/likianta/marioflet) `>=0.1.0a18` and its
   prebuilt debug Flet client (see [Setup](#setup))
 - Visual Studio Build Tools with the Desktop C++ workload is only needed if
   you build the marioflet debug client yourself
@@ -74,7 +74,7 @@ README for prerequisites):
 
 ```powershell
 # from the marioflet repository
-uv run python -m marioflet build -o bin/0.1.0a16
+uv run python -m marioflet build -o bin/0.1.0a18
 ```
 
 The build writes `marioflet_debug.exe` plus its runtime files into the target

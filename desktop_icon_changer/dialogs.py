@@ -6,6 +6,29 @@ import marioflet as mf
 
 MUTED = mf.Colors.ON_SURFACE_VARIANT
 
+GALLERY_TILE_WIDTH = 132
+GALLERY_TILE_SPACING = mf.SPACE_2
+GALLERY_LIST_PADDING = mf.SPACE_1
+GALLERY_DIALOG_PADDING = mf.SPACE_6
+GALLERY_OUTER_MARGIN = mf.SPACE_6
+
+
+def _gallery_columns(page: mf.Page) -> int:
+    page_width = float(page.width or 1180)
+    available_dialog_width = max(
+        320.0, page_width - 2 * GALLERY_OUTER_MARGIN
+    )
+    available_grid_width = (
+        available_dialog_width
+        - 2 * (GALLERY_DIALOG_PADDING + GALLERY_LIST_PADDING)
+        - mf.SCROLLBAR_WIDTH
+    )
+    columns = int(
+        (available_grid_width + GALLERY_TILE_SPACING)
+        // (GALLERY_TILE_WIDTH + GALLERY_TILE_SPACING)
+    )
+    return max(1, columns)
+
 
 def _themed(control: mf.Control) -> mf.ShadcnTheme:
     """Dialogs render outside the main ShadcnTheme subtree, so re-apply it."""
@@ -122,7 +145,7 @@ class PreviewGalleryDialog(mf.Dialog):
             tiles.append(
                 mf.Container(
                     key=f'gallery:{key}',
-                    width=132,
+                    width=GALLERY_TILE_WIDTH,
                     height=164,
                     border_radius=mf.RADIUS,
                     padding=mf.SPACE_2,
@@ -155,12 +178,27 @@ class PreviewGalleryDialog(mf.Dialog):
                 )
             )
 
+        max_cols = _gallery_columns(page)
         rows: list[mf.Control] = []
-        for index in range(0, len(tiles), 6):
-            rows.append(mf.Row(tiles[index : index + 6], spacing=mf.SPACE_2))
+        for index in range(0, len(tiles), max_cols):
+            rows.append(
+                mf.Row(
+                    tiles[index : index + max_cols],
+                    spacing=GALLERY_TILE_SPACING,
+                )
+            )
+        side_padding = GALLERY_DIALOG_PADDING + GALLERY_LIST_PADDING
+        gallery_dialog_width = (
+            side_padding * 2
+            + max_cols * GALLERY_TILE_WIDTH
+            + (max_cols - 1) * GALLERY_TILE_SPACING
+            + mf.SCROLLBAR_WIDTH
+        )
+        content_width = gallery_dialog_width - 2 * GALLERY_DIALOG_PADDING
 
         super().__init__(
             modal=True,
+            max_width=gallery_dialog_width,
             title=mf.Row(
                 [
                     mf.Icon(
@@ -182,13 +220,14 @@ class PreviewGalleryDialog(mf.Dialog):
             ),
             content=_themed(
                 mf.Container(
-                    width=872,
+                    width=content_width,
                     height=540,
                     content=mf.ListView(
                         key='gallery:grid',
                         expand=True,
-                        spacing=mf.SPACE_2,
-                        padding=mf.Padding.all(mf.SPACE_1),
+                        scroll=mf.ScrollMode.ALWAYS,
+                        spacing=GALLERY_TILE_SPACING,
+                        padding=mf.Padding.all(GALLERY_LIST_PADDING),
                         controls=rows,
                     ),
                 )

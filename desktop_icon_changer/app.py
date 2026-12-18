@@ -369,7 +369,7 @@ class DesktopIconChanger:
                         ),
                     ],
                     spacing=mf.SPACE_4,
-                    tight=True,
+                    alignment=mf.MainAxisAlignment.CENTER,
                 ),
                 mf.Row(
                     [
@@ -396,7 +396,7 @@ class DesktopIconChanger:
                 self._meta_row('Backups', self.detail_backup),
             ],
             spacing=mf.SPACE_3,
-            scroll=mf.ScrollMode.AUTO,
+            scroll=mf.ScrollMode.HIDDEN,
         )
         self.right_body = mf.Container(
             expand=True,
