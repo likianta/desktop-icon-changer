@@ -12,10 +12,7 @@ import asyncio
 import os
 from pathlib import Path
 
-import flet as ft
-import flet_shadcn_ui as shad
-from marioflet.shadcn_componets_extension import ShadcnTheme
-from marioflet.shadcn_componets_extension import SquircleContainer
+import marioflet as mf
 
 from .dialogs import ElevationDialog
 from .dialogs import PreviewGalleryDialog
@@ -37,17 +34,9 @@ from .shortcuts import repair_elevation
 from .shortcuts import restore_latest
 from .shortcuts import scan_desktops
 
-MUTED = ft.Colors.ON_SURFACE_VARIANT
-GREEN = ft.Colors.GREEN_700
-AMBER = ft.Colors.AMBER_800
-MONO = 'Consolas'
-
-PRIMARY_LIGHT = '#0969da'
-PRIMARY_DARK = '#4493f8'
-ON_PRIMARY_LIGHT = '#FFFFFF'
-ON_PRIMARY_DARK = '#0D1117'
-RADIUS_MD = 10
-RADIUS_LG = 16
+MUTED = mf.Colors.ON_SURFACE_VARIANT
+GREEN = mf.Colors.GREEN_700
+AMBER = mf.Colors.AMBER_800
 
 KIND_LABEL = {
     'target': 'own icon',
@@ -57,9 +46,9 @@ KIND_LABEL = {
     'default': 'default',
 }
 KIND_COLOR = {
-    'target': ft.Colors.PRIMARY,
-    'ico': ft.Colors.TERTIARY,
-    'resource': ft.Colors.SECONDARY,
+    'target': mf.Colors.PRIMARY,
+    'ico': mf.Colors.TERTIARY,
+    'resource': mf.Colors.SECONDARY,
     'missing': AMBER,
     'default': MUTED,
 }
@@ -71,18 +60,18 @@ STATE_LABEL = {
 }
 STATE_COLOR = {
     'ok': GREEN,
-    'dead': ft.Colors.ERROR,
+    'dead': mf.Colors.ERROR,
     'broken-icon': AMBER,
     'special': MUTED,
-    'error': ft.Colors.ERROR,
+    'error': mf.Colors.ERROR,
 }
 
 
-def _chip(text: str, color: str) -> ft.Control:
-    return shad.Badge(
+def _chip(text: str, color: str) -> mf.Control:
+    return mf.Badge(
         text,
-        variant=shad.BadgeVariant.OUTLINE,
-        bgcolor=ft.Colors.with_opacity(0.12, color),
+        variant=mf.BadgeVariant.OUTLINE,
+        bgcolor=mf.Colors.with_opacity(0.12, color),
         color=color,
     )
 
@@ -97,7 +86,7 @@ def _same_icon(left: str, right: str) -> bool:
 
 
 class DesktopIconChanger:
-    def __init__(self, page: ft.Page, paths: AppPaths) -> None:
+    def __init__(self, page: mf.Page, paths: AppPaths) -> None:
         self.page = page
         self.paths = paths
         self.shortcuts: list[Shortcut] = []
@@ -110,113 +99,119 @@ class DesktopIconChanger:
         self._new_preview_cache: dict[tuple[str, int], bytes | None] = {}
 
         # Header
-        self.count_text = ft.Text('', size=11.5, color=MUTED)
-        self.scan_button = shad.IconButton(
+        self.count_text = mf.Text('', size=mf.FONT_SIZE_XS, color=MUTED)
+        self.scan_button = mf.IconButton(
             key='header:scan',
-            icon=shad.LucideIcons.REFRESH_CW,
-            variant=shad.ButtonVariant.GHOST,
-            color=ft.Colors.PRIMARY,
-            hover_color=ft.Colors.PRIMARY,
-            tooltip='Re-read both desktop folders',
+            icon=mf.LucideIcons.REFRESH_CW,
+            variant=mf.ButtonVariant.GHOST,
+            color=mf.Colors.PRIMARY,
+            hover_color=mf.Colors.PRIMARY,
+            tooltip='Rescan desktops',
             on_click=lambda e: self.page.run_task(self.scan),
         )
-        self.cache_button = shad.IconButton(
+        self.cache_button = mf.IconButton(
             key='header:refresh-icons',
-            icon=shad.LucideIcons.SPARKLES,
-            variant=shad.ButtonVariant.GHOST,
-            color=ft.Colors.PRIMARY,
-            hover_color=ft.Colors.PRIMARY,
-            tooltip='ie4uinit.exe -show',
+            icon=mf.LucideIcons.SPARKLES,
+            variant=mf.ButtonVariant.GHOST,
+            color=mf.Colors.PRIMARY,
+            hover_color=mf.Colors.PRIMARY,
+            tooltip='Refresh icon cache',
             on_click=lambda e: self.refresh_cache(),
         )
-        self.repair_button = shad.IconButton(
+        self.repair_button = mf.IconButton(
             key='header:repair-elevation',
-            icon=shad.LucideIcons.SHIELD,
-            variant=shad.ButtonVariant.GHOST,
-            color=ft.Colors.PRIMARY,
-            hover_color=ft.Colors.PRIMARY,
-            tooltip='Reset inherited ACLs on shortcuts that require elevation',
+            icon=mf.LucideIcons.SHIELD,
+            variant=mf.ButtonVariant.GHOST,
+            color=mf.Colors.PRIMARY,
+            hover_color=mf.Colors.PRIMARY,
+            tooltip='Repair elevation ACLs',
             on_click=lambda e: self.request_repair_elevation(),
         )
-        self.gallery_button = shad.IconButton(
+        self.gallery_button = mf.IconButton(
             key='header:gallery',
-            icon=shad.LucideIcons.LAYOUT_GRID,
-            variant=shad.ButtonVariant.GHOST,
-            color=ft.Colors.PRIMARY,
-            hover_color=ft.Colors.PRIMARY,
-            tooltip='Preview all shortcut icons',
+            icon=mf.LucideIcons.LAYOUT_GRID,
+            variant=mf.ButtonVariant.GHOST,
+            color=mf.Colors.PRIMARY,
+            hover_color=mf.Colors.PRIMARY,
+            tooltip='Open icon gallery',
             on_click=lambda e: self.open_gallery(),
         )
-        self.data_button = shad.IconButton(
+        self.data_button = mf.IconButton(
             key='header:open-data',
-            icon=shad.LucideIcons.FOLDER_OPEN,
-            variant=shad.ButtonVariant.GHOST,
-            color=ft.Colors.PRIMARY,
-            hover_color=ft.Colors.PRIMARY,
-            tooltip=str(self.paths.data_dir),
+            icon=mf.LucideIcons.FOLDER_OPEN,
+            variant=mf.ButtonVariant.GHOST,
+            color=mf.Colors.PRIMARY,
+            hover_color=mf.Colors.PRIMARY,
+            tooltip='Open data folder',
             on_click=lambda e: self.open_data_dir(),
         )
-        self.theme_button = shad.IconButton(
+        self.theme_button = mf.IconButton(
             key='header:theme',
-            icon=shad.LucideIcons.MOON,
-            variant=shad.ButtonVariant.GHOST,
-            color=ft.Colors.PRIMARY,
-            hover_color=ft.Colors.PRIMARY,
-            tooltip='Toggle light/dark theme',
+            icon=mf.LucideIcons.MOON,
+            variant=mf.ButtonVariant.GHOST,
+            color=mf.Colors.PRIMARY,
+            hover_color=mf.Colors.PRIMARY,
+            tooltip='Toggle theme',
             on_click=self.toggle_theme_mode,
         )
 
         # Banner + list
-        self.banner_text = ft.Text(
+        self.banner_text = mf.Text(
             '',
-            size=11,
-            color=ft.Colors.ON_ERROR_CONTAINER,
+            size=mf.FONT_SIZE_XS,
+            color=mf.Colors.ON_ERROR_CONTAINER,
             expand=True,
             max_lines=2,
-            overflow=ft.TextOverflow.ELLIPSIS,
+            overflow=mf.TextOverflow.ELLIPSIS,
         )
-        self.banner = ft.Container(
+        self.banner = mf.Container(
             visible=False,
-            bgcolor=ft.Colors.ERROR_CONTAINER,
-            padding=ft.Padding.symmetric(horizontal=16, vertical=8),
-            content=ft.Row(
+            bgcolor=mf.Colors.ERROR_CONTAINER,
+            padding=mf.Padding.symmetric(
+                horizontal=mf.SPACE_4, vertical=mf.SPACE_2
+            ),
+            content=mf.Row(
                 [
-                    ft.Icon(
-                        ft.Icons.ERROR_OUTLINE,
-                        size=16,
-                        color=ft.Colors.ON_ERROR_CONTAINER,
+                    mf.Icon(
+                        mf.LucideIcons.CIRCLE_ALERT,
+                        size=mf.ICON_SIZE_SM,
+                        color=mf.Colors.ON_ERROR_CONTAINER,
                     ),
                     self.banner_text,
                 ],
-                spacing=8,
+                spacing=mf.SPACE_2,
             ),
         )
-        self.filter_field = shad.Input(
+        self.filter_field = mf.Input(
             key='filter:name',
             placeholder='Filter by name, target or icon path',
-            leading=shad.LucideIcons.SEARCH,
+            leading=mf.LucideIcons.SEARCH,
             on_change=lambda e: self.apply_filter(),
         )
-        self.list_view = ft.ListView(
+        self.list_view = mf.ListView(
             expand=True,
-            spacing=8,
-            padding=ft.Padding.symmetric(horizontal=1),
+            spacing=mf.SPACE_2,
+            padding=mf.Padding.symmetric(horizontal=1),
         )
-        self.scan_progress = ft.ProgressRing(
+        self.scan_progress = mf.ProgressRing(
             width=18, height=18, stroke_width=2
         )
-        self.list_placeholder = ft.Row(
+        self.list_placeholder = mf.Row(
             [
                 self.scan_progress,
-                ft.Text('Scanning the desktops…', size=12, color=MUTED),
+                mf.Text(
+                    'Scanning the desktops…', size=mf.FONT_SIZE_XS, color=MUTED
+                ),
             ],
-            spacing=8,
+            spacing=mf.SPACE_2,
         )
 
         # Details (created once, values pushed by render_details)
-        self.detail_title = ft.Text('', size=18, weight=ft.FontWeight.BOLD)
-        self.detail_scope = ft.Container(visible=False)
-        self.detail_chips = ft.Row(spacing=6, wrap=True)
+        self.detail_title = mf.Text(
+            '', size=mf.FONT_SIZE_LG, weight=mf.FontWeight.BOLD
+        )
+        self.detail_scope = mf.Container(visible=False)
+        self.detail_chips = mf.Row(spacing=mf.SPACE_2, wrap=True)
         self.detail_lnk = self._meta_value()
         self.detail_target = self._meta_value()
         self.detail_args = self._meta_value()
@@ -224,111 +219,121 @@ class DesktopIconChanger:
         self.detail_icon = self._meta_value()
         self.detail_backup = self._meta_value()
 
-        self.origin_preview = ft.Container(
+        self.origin_preview = mf.Container(
             key='icon:current-preview',
             width=256,
             height=256,
-            border_radius=RADIUS_MD,
-            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
-            border=ft.Border.all(1, ft.Colors.OUTLINE_VARIANT),
-            alignment=ft.Alignment.CENTER,
+            border_radius=mf.RADIUS,
+            bgcolor=mf.Colors.SURFACE_CONTAINER_LOW,
+            border=mf.Border.all(1, mf.Colors.OUTLINE_VARIANT),
+            alignment=mf.Alignment.CENTER,
             content=self._preview_placeholder(),
         )
-        self.new_preview = ft.Container(
+        self.new_preview = mf.Container(
             key='icon:new-preview',
             width=256,
             height=256,
-            border_radius=RADIUS_MD,
-            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
-            border=ft.Border.all(2, ft.Colors.PRIMARY),
-            alignment=ft.Alignment.CENTER,
+            border_radius=mf.RADIUS,
+            bgcolor=mf.Colors.SURFACE_CONTAINER_LOW,
+            border=mf.Border.all(2, mf.Colors.PRIMARY),
+            alignment=mf.Alignment.CENTER,
             on_click=lambda e: self.page.run_task(self.browse_icon),
             content=self._preview_placeholder(
-                ft.Icons.ADD_PHOTO_ALTERNATE_OUTLINED,
+                mf.LucideIcons.IMAGE_PLUS,
                 'Click to choose an .ico file',
             ),
         )
-        self.template_button = shad.Button(
+        self.template_button = mf.Button(
             key='icon:template',
             content='Use template',
-            leading=shad.LucideIcons.IMAGE,
-            variant=shad.ButtonVariant.GHOST,
-            size=shad.ButtonSize.SM,
+            leading=mf.LucideIcons.IMAGE,
+            variant=mf.ButtonVariant.GHOST,
+            size=mf.ButtonSize.SM,
             on_click=lambda e: self.use_template_icon(),
         )
-        self.icon_field = shad.Input(
+        self.icon_field = mf.Input(
             key='icon:path',
             placeholder=r'New icon (.ico) path, e.g. C:\path\to\icon.ico',
-            leading=shad.LucideIcons.FILE_IMAGE,
+            leading=mf.LucideIcons.FILE_IMAGE,
             on_change=lambda e: self.refresh_new_preview(),
         )
-        self.apply_button = shad.Button(
+        self.apply_button = mf.Button(
             key='action:apply',
             content='Apply icon',
-            leading=shad.LucideIcons.CHECK,
-            size=shad.ButtonSize.SM,
+            leading=mf.LucideIcons.CHECK,
+            size=mf.ButtonSize.SM,
             on_click=lambda e: self.request_apply(),
         )
-        self.restore_button = shad.Button(
+        self.restore_button = mf.Button(
             key='action:restore',
             content='Restore backup',
-            leading=shad.LucideIcons.ROTATE_CCW,
-            variant=shad.ButtonVariant.OUTLINE,
-            size=shad.ButtonSize.SM,
+            leading=mf.LucideIcons.ROTATE_CCW,
+            variant=mf.ButtonVariant.OUTLINE,
+            size=mf.ButtonSize.SM,
             on_click=lambda e: self.request_restore(),
         )
-        self.result_text = ft.Text(
+        self.result_text = mf.Text(
             '',
-            size=11.5,
+            size=mf.FONT_SIZE_XS,
             selectable=True,
             color=MUTED,
             expand=True,
             max_lines=1,
-            overflow=ft.TextOverflow.ELLIPSIS,
+            overflow=mf.TextOverflow.ELLIPSIS,
         )
-        self.result_bar = ft.Container(
+        self.result_bar = mf.Container(
             visible=False,
-            padding=ft.Padding.symmetric(horizontal=16, vertical=7),
-            bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
-            content=ft.Row(
+            padding=mf.Padding.symmetric(
+                horizontal=mf.SPACE_4, vertical=mf.SPACE_2
+            ),
+            bgcolor=mf.Colors.SURFACE_CONTAINER_HIGHEST,
+            content=mf.Row(
                 [
-                    ft.Icon(ft.Icons.INFO_OUTLINE, size=15, color=MUTED),
+                    mf.Icon(
+                        mf.LucideIcons.INFO,
+                        size=mf.ICON_SIZE_SM,
+                        color=MUTED,
+                    ),
                     self.result_text,
                 ],
-                spacing=8,
+                spacing=mf.SPACE_2,
             ),
         )
-        self.empty_details = ft.Container(
-            alignment=ft.Alignment.CENTER,
-            content=ft.Column(
+        self.empty_details = mf.Container(
+            alignment=mf.Alignment.CENTER,
+            content=mf.Column(
                 [
-                    ft.Icon(
-                        ft.Icons.TOUCH_APP, size=40, color=ft.Colors.OUTLINE
+                    mf.Icon(
+                        mf.LucideIcons.MOUSE_POINTER_CLICK,
+                        size=36,
+                        color=mf.Colors.OUTLINE,
                     ),
-                    ft.Text(
+                    mf.Text(
                         'Select a shortcut to change its icon.',
-                        size=13,
+                        size=mf.FONT_SIZE_SM,
                         color=MUTED,
                     ),
                 ],
-                spacing=8,
+                spacing=mf.SPACE_2,
                 tight=True,
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                horizontal_alignment=mf.CrossAxisAlignment.CENTER,
             ),
         )
-        self.details = ft.Column(
+        self.details = mf.Column(
             [
-                ft.Row([self.detail_title, self.detail_scope], spacing=8),
+                mf.Row([self.detail_title, self.detail_scope], spacing=mf.SPACE_2),
                 self.detail_chips,
-                ft.Row(
+                mf.Row(
                     [
-                        ft.Column(
+                        mf.Column(
                             [
-                                ft.Container(
+                                mf.Container(
                                     height=32,
-                                    alignment=ft.Alignment.CENTER_LEFT,
-                                    content=ft.Text(
-                                        'Current icon', size=11, color=MUTED
+                                    alignment=mf.Alignment.CENTER_LEFT,
+                                    content=mf.Text(
+                                        'Current icon',
+                                        size=mf.FONT_SIZE_XS,
+                                        color=MUTED,
                                     ),
                                 ),
                                 self.origin_preview,
@@ -336,24 +341,24 @@ class DesktopIconChanger:
                             spacing=2,
                             tight=True,
                         ),
-                        ft.Column(
+                        mf.Column(
                             [
-                                ft.Container(
+                                mf.Container(
                                     height=32,
-                                    alignment=ft.Alignment.CENTER_LEFT,
-                                    content=ft.Row(
+                                    alignment=mf.Alignment.CENTER_LEFT,
+                                    content=mf.Row(
                                         [
-                                            ft.Text(
+                                            mf.Text(
                                                 'New icon',
-                                                size=11,
+                                                size=mf.FONT_SIZE_XS,
                                                 color=MUTED,
                                             ),
                                             self.template_button,
                                         ],
-                                        spacing=4,
+                                        spacing=mf.SPACE_1,
                                         tight=True,
                                         vertical_alignment=(
-                                            ft.CrossAxisAlignment.CENTER
+                                            mf.CrossAxisAlignment.CENTER
                                         ),
                                     ),
                                 ),
@@ -363,24 +368,24 @@ class DesktopIconChanger:
                             tight=True,
                         ),
                     ],
-                    spacing=16,
+                    spacing=mf.SPACE_4,
                     tight=True,
                 ),
-                ft.Row(
+                mf.Row(
                     [
-                        ft.Container(expand=True, content=self.icon_field),
+                        mf.Container(expand=True, content=self.icon_field),
                         self.apply_button,
                         self.restore_button,
                     ],
-                    spacing=8,
-                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    spacing=mf.SPACE_2,
+                    vertical_alignment=mf.CrossAxisAlignment.CENTER,
                     tight=True,
                 ),
-                ft.Divider(height=1),
-                ft.Text(
+                mf.Separator(thickness=mf.BORDER_WIDTH, margin=0),
+                mf.Text(
                     'Properties',
-                    size=11,
-                    weight=ft.FontWeight.BOLD,
+                    size=mf.FONT_SIZE_XS,
+                    weight=mf.FontWeight.BOLD,
                     color=MUTED,
                 ),
                 self._meta_row('Shortcut', self.detail_lnk),
@@ -390,41 +395,35 @@ class DesktopIconChanger:
                 self._meta_row('IconLocation', self.detail_icon),
                 self._meta_row('Backups', self.detail_backup),
             ],
-            spacing=10,
-            scroll=ft.ScrollMode.AUTO,
+            spacing=mf.SPACE_3,
+            scroll=mf.ScrollMode.AUTO,
         )
-        self.right_body = ft.Container(
+        self.right_body = mf.Container(
             expand=True,
-            alignment=ft.Alignment.CENTER,
+            alignment=mf.Alignment.CENTER,
             content=self.empty_details,
         )
 
         # Footer
-        self.footer_text = ft.Text('', size=11, color=MUTED, max_lines=1)
+        self.footer_text = mf.Text(
+            '', size=mf.FONT_SIZE_XS, color=MUTED, max_lines=1
+        )
 
     # ------------------------------------------------------------------- boot
 
     def boot(self) -> None:
         self.page.title = 'Desktop Icon Changer'
-        self.page.theme = ft.Theme(
-            color_scheme_seed=PRIMARY_LIGHT,
-            color_scheme=ft.ColorScheme(
-                primary=PRIMARY_LIGHT,
-                on_primary=ON_PRIMARY_LIGHT,
-            ),
-            font_family='Segoe UI',
+        self.page.theme = mf.PageTheme(
+            color_scheme_seed=mf.LIGHT_COLORS.primary,
+            font_family=mf.ui_font() or None,
             use_material3=True,
         )
-        self.page.dark_theme = ft.Theme(
-            color_scheme_seed=PRIMARY_DARK,
-            color_scheme=ft.ColorScheme(
-                primary=PRIMARY_DARK,
-                on_primary=ON_PRIMARY_DARK,
-            ),
-            font_family='Segoe UI',
+        self.page.dark_theme = mf.PageTheme(
+            color_scheme_seed=mf.DARK_COLORS.primary,
+            font_family=mf.ui_font() or None,
             use_material3=True,
         )
-        self.page.theme_mode = ft.ThemeMode.LIGHT
+        self.page.theme_mode = mf.ThemeMode.LIGHT
         self.page.padding = 0
         self.page.spacing = 0
         self.page.window.width = 1180
@@ -433,65 +432,67 @@ class DesktopIconChanger:
         self.page.window.min_height = 540
 
         self.page.add(
-            ShadcnTheme(
-                color_scheme='zinc',
-                radius=RADIUS_MD,
+            mf.ShadcnTheme(
                 expand=True,
-                content=ft.Column(
+                content=mf.Column(
                     [
                         self._header(),
                         self.banner,
-                        ft.Row(
+                        mf.Row(
                             [
-                                ft.Container(
+                                mf.Container(
                                     width=540,
-                                    padding=ft.Padding.only(
-                                        left=14,
-                                        top=10,
-                                        right=14,
-                                        bottom=8,
+                                    padding=mf.Padding.only(
+                                        left=mf.SPACE_4,
+                                        top=mf.SPACE_3,
+                                        right=mf.SPACE_4,
+                                        bottom=mf.SPACE_2,
                                     ),
-                                    content=ft.Column(
+                                    content=mf.Column(
                                         [
-                                            ft.Container(
-                                                padding=ft.Padding.symmetric(
+                                            mf.Container(
+                                                padding=mf.Padding.symmetric(
                                                     horizontal=1
                                                 ),
                                                 content=self.filter_field,
                                             ),
-                                            ft.Row(
+                                            mf.Row(
                                                 [
-                                                    ft.Text(
+                                                    mf.Text(
                                                         'Shortcuts',
+                                                        size=mf.FONT_SIZE_SM,
                                                         weight=(
-                                                            ft.FontWeight.BOLD
+                                                            mf.FontWeight.BOLD
                                                         ),
                                                     ),
-                                                    ft.Container(expand=True),
+                                                    mf.Container(expand=True),
                                                     self.list_placeholder,
                                                 ]
                                             ),
                                             self.list_view,
                                         ],
-                                        spacing=8,
+                                        spacing=mf.SPACE_2,
                                         expand=True,
                                     ),
                                 ),
-                                ft.Container(
+                                mf.Container(
                                     width=1,
-                                    bgcolor=ft.Colors.OUTLINE_VARIANT,
+                                    bgcolor=mf.Colors.OUTLINE_VARIANT,
                                 ),
-                                ft.Container(
+                                mf.Container(
                                     expand=True,
-                                    padding=ft.Padding.only(
-                                        left=18, top=14, right=18, bottom=12
+                                    padding=mf.Padding.only(
+                                        left=mf.SPACE_5,
+                                        top=mf.SPACE_4,
+                                        right=mf.SPACE_5,
+                                        bottom=mf.SPACE_3,
                                     ),
                                     content=self.right_body,
                                 ),
                             ],
                             spacing=0,
                             expand=True,
-                            vertical_alignment=ft.CrossAxisAlignment.STRETCH,
+                            vertical_alignment=mf.CrossAxisAlignment.STRETCH,
                         ),
                         self.result_bar,
                         self._footer(),
@@ -502,34 +503,41 @@ class DesktopIconChanger:
         )
         self.page.run_task(self.scan)
 
-    def toggle_theme_mode(self, e: ft.Event | None = None) -> None:
-        dark = self.page.theme_mode == ft.ThemeMode.DARK
+    def toggle_theme_mode(self, e: mf.Event | None = None) -> None:
+        dark = self.page.theme_mode == mf.ThemeMode.DARK
         self.page.theme_mode = (
-            ft.ThemeMode.LIGHT if dark else ft.ThemeMode.DARK
+            mf.ThemeMode.LIGHT if dark else mf.ThemeMode.DARK
         )
         self.theme_button.icon = (
-            shad.LucideIcons.MOON if dark else shad.LucideIcons.SUN
+            mf.LucideIcons.MOON if dark else mf.LucideIcons.SUN
         )
         self.page.update()
 
-    def _header(self) -> ft.Control:
-        return ft.Container(
-            padding=ft.Padding.only(left=16, top=10, right=12, bottom=10),
-            border=ft.Border.only(
-                bottom=ft.BorderSide(1, ft.Colors.OUTLINE_VARIANT)
+    def _header(self) -> mf.Control:
+        return mf.Container(
+            padding=mf.Padding.only(
+                left=mf.SPACE_4,
+                top=mf.SPACE_3,
+                right=mf.SPACE_3,
+                bottom=mf.SPACE_3,
             ),
-            content=ft.Row(
+            border=mf.Border.only(
+                bottom=mf.BorderSide(1, mf.Colors.OUTLINE_VARIANT)
+            ),
+            content=mf.Row(
                 [
-                    ft.Icon(
-                        ft.Icons.APP_SHORTCUT, size=20, color=ft.Colors.PRIMARY
+                    mf.Icon(
+                        mf.LucideIcons.APP_WINDOW,
+                        size=mf.ICON_SIZE_MD,
+                        color=mf.Colors.PRIMARY,
                     ),
-                    ft.Text(
+                    mf.Text(
                         'Desktop Icon Changer',
-                        size=15,
-                        weight=ft.FontWeight.BOLD,
+                        size=mf.FONT_SIZE_MD,
+                        weight=mf.FontWeight.BOLD,
                     ),
                     self.count_text,
-                    ft.Container(expand=True),
+                    mf.Container(expand=True),
                     self.scan_button,
                     self.cache_button,
                     self.repair_button,
@@ -537,43 +545,45 @@ class DesktopIconChanger:
                     self.data_button,
                     self.theme_button,
                 ],
-                spacing=8,
+                spacing=mf.SPACE_2,
             ),
         )
 
-    def _footer(self) -> ft.Control:
+    def _footer(self) -> mf.Control:
         self.footer_text.max_lines = 1
-        self.footer_text.overflow = ft.TextOverflow.ELLIPSIS
-        return ft.Container(
-            padding=ft.Padding.symmetric(horizontal=16, vertical=6),
-            border=ft.Border.only(
-                top=ft.BorderSide(1, ft.Colors.OUTLINE_VARIANT)
+        self.footer_text.overflow = mf.TextOverflow.ELLIPSIS
+        return mf.Container(
+            padding=mf.Padding.symmetric(
+                horizontal=mf.SPACE_4, vertical=mf.SPACE_2
             ),
-            content=ft.Row([self.footer_text], spacing=5),
+            border=mf.Border.only(
+                top=mf.BorderSide(1, mf.Colors.OUTLINE_VARIANT)
+            ),
+            content=mf.Row([self.footer_text], spacing=mf.SPACE_1),
         )
 
     def _preview_placeholder(
         self,
-        icon: str = ft.Icons.IMAGE_OUTLINED,
+        icon: str = mf.LucideIcons.IMAGE,
         text: str = 'No icon',
-    ) -> ft.Control:
-        return ft.Column(
+    ) -> mf.Control:
+        return mf.Column(
             [
-                ft.Icon(icon, size=34, color=ft.Colors.OUTLINE),
-                ft.Text(text, size=11, color=MUTED),
+                mf.Icon(icon, size=34, color=mf.Colors.OUTLINE),
+                mf.Text(text, size=mf.FONT_SIZE_XS, color=MUTED),
             ],
-            spacing=8,
+            spacing=mf.SPACE_2,
             tight=True,
-            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            horizontal_alignment=mf.CrossAxisAlignment.CENTER,
         )
 
     @staticmethod
-    def _preview_image(png: bytes, size: int = 224) -> ft.Control:
-        return ft.Image(
+    def _preview_image(png: bytes, size: int = 224) -> mf.Control:
+        return mf.Image(
             src=png,
             width=size,
             height=size,
-            fit=ft.BoxFit.CONTAIN,
+            fit=mf.BoxFit.CONTAIN,
         )
 
     def refresh_new_preview(self, update: bool = True) -> None:
@@ -592,7 +602,7 @@ class DesktopIconChanger:
             self.new_preview.content = self._preview_image(png)
         else:
             self.new_preview.content = self._preview_placeholder(
-                ft.Icons.ADD_PHOTO_ALTERNATE_OUTLINED,
+                mf.LucideIcons.IMAGE_PLUS,
                 'Click to choose a .ico file',
             )
         if update:
@@ -601,26 +611,28 @@ class DesktopIconChanger:
             except RuntimeError:
                 pass
 
-    def _meta_value(self) -> ft.Text:
-        return ft.Text(
+    def _meta_value(self) -> mf.MonoText:
+        return mf.MonoText(
             '',
-            font_family=MONO,
-            size=11.5,
+            size=mf.FONT_SIZE_XS,
             selectable=True,
             max_lines=2,
-            overflow=ft.TextOverflow.ELLIPSIS,
+            overflow=mf.TextOverflow.ELLIPSIS,
         )
 
-    def _meta_row(self, label: str, value: ft.Text) -> ft.Row:
-        return ft.Row(
+    def _meta_row(self, label: str, value: mf.Text) -> mf.Row:
+        return mf.Row(
             [
-                ft.Container(
-                    width=104, content=ft.Text(label, size=11, color=MUTED)
+                mf.Container(
+                    width=104,
+                    content=mf.Text(
+                        label, size=mf.FONT_SIZE_XS, color=MUTED
+                    ),
                 ),
-                ft.Container(expand=True, content=value),
+                mf.Container(expand=True, content=value),
             ],
-            spacing=10,
-            vertical_alignment=ft.CrossAxisAlignment.START,
+            spacing=mf.SPACE_3,
+            vertical_alignment=mf.CrossAxisAlignment.START,
         )
 
     # ---------------------------------------------------------------- scanning
@@ -685,17 +697,19 @@ class DesktopIconChanger:
             or query in item.icon_location.lower()
         ]
 
-        controls: list[ft.Control] = [
+        controls: list[mf.Control] = [
             self._row(item) for item in matches
         ]
 
         if not controls and not self.scanning:
             controls.append(
-                ft.Container(
-                    padding=20,
-                    alignment=ft.Alignment.CENTER,
-                    content=ft.Text(
-                        'No shortcuts match the filter.', size=12, color=MUTED
+                mf.Container(
+                    padding=mf.SPACE_5,
+                    alignment=mf.Alignment.CENTER,
+                    content=mf.Text(
+                        'No shortcuts match the filter.',
+                        size=mf.FONT_SIZE_XS,
+                        color=MUTED,
                     ),
                 )
             )
@@ -705,14 +719,14 @@ class DesktopIconChanger:
         self.render_list()
         self.page.update()
 
-    def _row(self, item: Shortcut) -> ft.Control:
+    def _row(self, item: Shortcut) -> mf.Control:
         selected = str(item.lnk_path) == self.selected
         color = STATE_COLOR.get(item.state, MUTED)
         public = item.scope == SCOPE_PUBLIC
-        chips: list[ft.Control] = [
+        chips: list[mf.Control] = [
             _chip(
                 item.scope,
-                ft.Colors.SECONDARY if public else ft.Colors.PRIMARY,
+                mf.Colors.SECONDARY if public else mf.Colors.PRIMARY,
             ),
             _chip(
                 KIND_LABEL.get(item.icon_kind, item.icon_kind),
@@ -731,78 +745,80 @@ class DesktopIconChanger:
 
         png = self.icon_images.get(str(item.lnk_path))
         if png:
-            icon_content: ft.Control = ft.Image(
+            icon_content: mf.Control = mf.Image(
                 key=f'lnk-icon:{item.scope}:{item.name}',
                 src=png,
                 width=32,
                 height=32,
-                fit=ft.BoxFit.CONTAIN,
+                fit=mf.BoxFit.CONTAIN,
             )
         else:
-            icon_content = ft.Icon(
-                ft.Icons.APPS_OUTLINED, size=26, color=ft.Colors.OUTLINE
+            icon_content = mf.Icon(
+                mf.LucideIcons.APP_WINDOW,
+                size=26,
+                color=mf.Colors.OUTLINE,
             )
 
-        return SquircleContainer(
+        return mf.SquircleContainer(
             key=f'lnk:{item.scope}:{item.name}',
             on_click=lambda e, item=item: self.select(item),
-            padding=ft.Padding.symmetric(horizontal=10, vertical=8),
-            border_radius=RADIUS_MD,
-            bgcolor=ft.Colors.with_opacity(0.10, ft.Colors.PRIMARY)
-            if selected
-            else ft.Colors.SURFACE_CONTAINER_LOW,
-            border=ft.Border.all(
-                2 if selected else 1,
-                ft.Colors.PRIMARY if selected else ft.Colors.OUTLINE_VARIANT,
+            padding=mf.Padding.symmetric(
+                horizontal=mf.SPACE_3, vertical=mf.SPACE_2
             ),
-            content=ft.Row(
+            border_radius=mf.RADIUS,
+            bgcolor=mf.Colors.with_opacity(0.10, mf.Colors.PRIMARY)
+            if selected
+            else mf.Colors.SURFACE_CONTAINER_LOW,
+            border=mf.Border.all(
+                2 if selected else 1,
+                mf.Colors.PRIMARY if selected else mf.Colors.OUTLINE_VARIANT,
+            ),
+            content=mf.Row(
                 [
-                    ft.Container(
+                    mf.Container(
                         width=40,
                         height=40,
-                        border_radius=RADIUS_MD,
-                        bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
-                        alignment=ft.Alignment.CENTER,
+                        border_radius=mf.RADIUS,
+                        bgcolor=mf.Colors.SURFACE_CONTAINER_HIGHEST,
+                        alignment=mf.Alignment.CENTER,
                         content=icon_content,
                     ),
-                    ft.Column(
+                    mf.Column(
                         [
-                            ft.Row(
+                            mf.Row(
                                 [
-                                    ft.Container(
+                                    mf.Container(
                                         width=7,
                                         height=7,
                                         border_radius=4,
                                         bgcolor=color,
                                     ),
-                                    ft.Text(
+                                    mf.Text(
                                         item.display_name,
-                                        size=12.5,
-                                        weight=ft.FontWeight.BOLD,
+                                        size=mf.FONT_SIZE_SM,
+                                        weight=mf.FontWeight.BOLD,
                                         max_lines=1,
-                                        overflow=ft.TextOverflow.ELLIPSIS,
+                                        overflow=mf.TextOverflow.ELLIPSIS,
                                         expand=True,
                                     ),
                                     *chips,
                                 ],
-                                spacing=6,
+                                spacing=mf.SPACE_2,
                                 tight=True,
                             ),
-                            ft.Text(
+                            mf.MonoText(
                                 item.target or '(no file target)',
-                                size=10.5,
+                                size=mf.FONT_SIZE_XS2,
                                 color=MUTED,
-                                font_family=MONO,
                                 max_lines=1,
-                                overflow=ft.TextOverflow.ELLIPSIS,
+                                overflow=mf.TextOverflow.ELLIPSIS,
                             ),
-                            ft.Text(
+                            mf.MonoText(
                                 item.icon_location or '(default)',
-                                size=10,
+                                size=mf.FONT_SIZE_XS2,
                                 color=MUTED,
-                                font_family=MONO,
                                 max_lines=1,
-                                overflow=ft.TextOverflow.ELLIPSIS,
+                                overflow=mf.TextOverflow.ELLIPSIS,
                             ),
                         ],
                         spacing=2,
@@ -810,8 +826,8 @@ class DesktopIconChanger:
                         expand=True,
                     ),
                 ],
-                spacing=10,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                spacing=mf.SPACE_2,
+                vertical_alignment=mf.CrossAxisAlignment.CENTER,
             ),
         )
 
@@ -823,7 +839,7 @@ class DesktopIconChanger:
             if self.right_body.content is not self.details:
                 self.right_body.content = self.details
         else:
-            self.right_body.alignment = ft.Alignment.CENTER
+            self.right_body.alignment = mf.Alignment.CENTER
             if self.right_body.content is not self.empty_details:
                 self.right_body.content = self.empty_details
         if item is None:
@@ -832,13 +848,13 @@ class DesktopIconChanger:
         self.detail_title.value = item.display_name
         self.detail_scope.content = _chip(
             item.scope,
-            ft.Colors.PRIMARY
+            mf.Colors.PRIMARY
             if item.scope == SCOPE_USER
-            else ft.Colors.SECONDARY,
+            else mf.Colors.SECONDARY,
         )
         self.detail_scope.visible = True
 
-        chips: list[ft.Control] = [
+        chips: list[mf.Control] = [
             _chip(
                 KIND_LABEL.get(item.icon_kind, item.icon_kind),
                 KIND_COLOR.get(item.icon_kind, MUTED),
@@ -851,24 +867,16 @@ class DesktopIconChanger:
         self.detail_chips.controls = chips
 
         self.detail_lnk.value = str(item.lnk_path)
-        self.detail_lnk.tooltip = str(item.lnk_path)
         self.detail_target.value = item.target or '(no file target)'
-        self.detail_target.tooltip = item.target
         self.detail_args.value = item.arguments or '—'
-        self.detail_args.tooltip = item.arguments
         self.detail_workdir.value = item.workdir or '—'
-        self.detail_workdir.tooltip = item.workdir
         self.detail_icon.value = item.icon_location or '(default)'
-        self.detail_icon.tooltip = item.icon_location
 
         backups = self._backups_for(item)
         self.detail_backup.value = (
             f'{len(backups)} · newest {backups[0].directory.name}'
             if backups
             else 'none yet'
-        )
-        self.detail_backup.tooltip = (
-            str(backups[0].directory) if backups else ''
         )
 
         png = self.icon_images.get(str(item.lnk_path))
@@ -1069,10 +1077,9 @@ class DesktopIconChanger:
 
     def set_result(self, text: str, kind: str) -> None:
         self.result_text.value = text
-        self.result_text.color = {'ok': GREEN, 'error': ft.Colors.ERROR}.get(
+        self.result_text.color = {'ok': GREEN, 'error': mf.Colors.ERROR}.get(
             kind, MUTED
         )
-        self.result_text.tooltip = text or None
         self.result_bar.visible = bool(text)
         try:
             self.result_bar.update()
@@ -1087,9 +1094,9 @@ class DesktopIconChanger:
             pass
 
 
-def main(page: ft.Page) -> None:
+def main(page: mf.Page) -> None:
     DesktopIconChanger(page, AppPaths.resolve()).boot()
 
 
 if __name__ == '__main__':
-    ft.run(main)
+    mf.run(main)

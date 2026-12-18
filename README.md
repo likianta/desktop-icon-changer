@@ -9,9 +9,10 @@ from the same window.
 ![](./.images/screenshot.png)
 
 Built with [Flet](https://flet.dev) and
-[flet-shadcn-ui](https://pypi.org/project/flet-shadcn-ui/), with a custom
-shadcn theme and squircle (continuous-corner) styling powered by
-[marioflet](https://github.com/likianta/marioflet).
+[marioflet](https://github.com/likianta/marioflet), which bundles
+[flet-shadcn-ui](https://pypi.org/project/flet-shadcn-ui/) components behind a
+single `marioflet` import, along with marioflet's shadcn theme, design tokens
+and squircle (continuous-corner) styling.
 
 ## Features
 
@@ -46,7 +47,7 @@ shadcn theme and squircle (continuous-corner) styling powered by
 - Windows 10 or Windows 11
 - Python 3.12+
 - [uv](https://docs.astral.sh/uv/)
-- [marioflet](https://github.com/likianta/marioflet) `>=0.1.0a10` and its
+- [marioflet](https://github.com/likianta/marioflet) `>=0.1.0a16` and its
   prebuilt debug Flet client (see [Setup](#setup))
 - Visual Studio Build Tools with the Desktop C++ workload is only needed if
   you build the marioflet debug client yourself
@@ -73,7 +74,7 @@ README for prerequisites):
 
 ```powershell
 # from the marioflet repository
-uv run python -m marioflet build -o bin/0.1.0a10
+uv run python -m marioflet build -o bin/0.1.0a16
 ```
 
 The build writes `marioflet_debug.exe` plus its runtime files into the target
@@ -145,12 +146,12 @@ preview cache and restore history; it does not affect your desktop shortcuts.
 
 - **Flet 1.x** provides the Python UI layer and the Flutter-rendered desktop
   client.
-- **flet-shadcn-ui** supplies shadcn/ui-style widgets (`Button`, `Input`,
-  `Badge`, Lucide icons, etc.).
-- **marioflet** provides the instrumented debug client used for development
-  and Marionette MCP-based inspection, plus the custom `ShadcnTheme` and
-  `SquircleContainer` controls used for the blue Material-integrated shadcn
-  theme and continuous-corner surfaces.
+- **marioflet** exposes shadcn/ui-style widgets (`Button`, `Input`, `Badge`,
+  Lucide icons, etc.) through its `marioflet` namespace (`import marioflet as
+  mf`), together with the shared design tokens (`mf.RADIUS`, spacing and font
+  sizes), platform-aware UI/monospace fonts, the custom `ShadcnTheme` and
+  `SquircleContainer` controls, and the instrumented debug client used for
+  development and Marionette MCP-based inspection.
 - Shortcut `IconLocation` values are read and written through Windows'
   `WScript.Shell` COM object, which is the same mechanism Explorer uses.
 - Icon previews are extracted through Win32 (`user32`/`gdi32`) and decoded

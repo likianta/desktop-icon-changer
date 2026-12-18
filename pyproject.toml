@@ -5,8 +5,7 @@ description = "A Windows desktop utility for replacing shortcut icons."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "flet-shadcn-ui>=1.1.4",
-    "marioflet>=0.1.0a10",
+    "marioflet>=0.1.0a16",
     "pillow>=11.0.0",
     "pywin32>=311; sys_platform == 'win32'",
 ]
