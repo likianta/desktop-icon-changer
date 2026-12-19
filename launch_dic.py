@@ -8,12 +8,12 @@ ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 2013
 
 
-def _debug_binary() -> str:
-    explicit = os.environ.get('MARIOFLET_DEBUG_BINARY', '').strip()
-    if explicit:
-        return explicit
+def _build_root() -> str:
     candidate = ROOT.parent.joinpath('marioflet', 'bin', 'current')
-    if candidate.joinpath('marioflet_debug.exe').is_file():
+    if any(
+        candidate.joinpath(mode, 'marioflet.exe').is_file()
+        for mode in ('debug', 'release')
+    ):
         return str(candidate)
     return ''
 
@@ -25,15 +25,15 @@ def main() -> None:
         sys.stderr = open(os.devnull, 'w', encoding='utf-8')
 
     os.chdir(ROOT)
-    from marioflet.__main__ import dev
+    from marioflet.__main__ import pub
 
     port_text = os.environ.get('MARIOFLET_DEV_PORT', '').strip()
     port = int(port_text) if port_text else DEFAULT_PORT
-    dev(
+    pub(
         script='desktop_icon_changer.app',
         port=port,
         ignore_dirs='extracted_icons',
-        client_binary_path=_debug_binary(),
+        client_binary_path=_build_root(),
         window_size='1170x840',
         min_window_size='900x540',
     )
