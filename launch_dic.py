@@ -5,7 +5,6 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_PORT = 2013
 
 
 def _build_root() -> str:
@@ -27,11 +26,8 @@ def main() -> None:
     os.chdir(ROOT)
     from marioflet.__main__ import pub
 
-    port_text = os.environ.get('MARIOFLET_DEV_PORT', '').strip()
-    port = int(port_text) if port_text else DEFAULT_PORT
     pub(
         script='desktop_icon_changer.app',
-        port=port,
         ignore_dirs='extracted_icons',
         client_binary_path=_build_root(),
         window_size='1170x840',

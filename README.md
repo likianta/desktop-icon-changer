@@ -47,7 +47,7 @@ and squircle (continuous-corner) styling.
 - Windows 10 or Windows 11
 - Python 3.12+
 - [uv](https://docs.astral.sh/uv/)
-- [marioflet](https://github.com/likianta/marioflet) `>=0.1.0b1` and its
+- [marioflet](https://github.com/likianta/marioflet) `>=0.1.0b4` and its
   prebuilt debug Flet client (see [Setup](#setup))
 - Visual Studio Build Tools with the Desktop C++ workload is only needed if
   you build the marioflet debug client yourself
@@ -86,19 +86,21 @@ that default location automatically; otherwise pass `-b` when launching.
 Launch the entry module by its import path:
 
 ```powershell
-# uses ~/.marioflet/<version>/marioflet_debug.exe by default
-uv run python -m marioflet dev desktop_icon_changer.app -p 2002
+# uses ~/.marioflet/<version>/debug/marioflet.exe by default
+uv run python -m marioflet dev desktop_icon_changer.app --ignore-dirs extracted_icons
 
-# or point at a specific debug client directory / executable
-uv run python -m marioflet dev desktop_icon_changer.app -p 2002 `
-  -b C:\path\to\marioflet_debug.exe
+# or point at a specific build directory / executable
+uv run python -m marioflet dev desktop_icon_changer.app `
+  --ignore-dirs extracted_icons `
+  -b C:\path\to\marioflet
 ```
 
 `desktop_icon_changer.app` is passed to `flet run` as a module
 (`flet run -m`), so the package's relative imports (`from .paths import ...`)
-work correctly. The app starts its local web server and opens the debug Flet
-client; changes to Python files are hot-reloaded by Flet. Use
-`uv run python -m marioflet stop` to stop the dev session.
+work correctly. The Python app and Flet client communicate over a local
+socket; no port needs to be specified. Changes to Python files are
+hot-reloaded by Flet. Use `uv run python -m marioflet stop` to stop the dev
+session, or simply close the app window.
 
 > The Flet watcher follows the `desktop_icon_changer` package. The runtime
 > `extracted_icons/` folder lives at the project root, outside the watched
