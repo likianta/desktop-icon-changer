@@ -4,11 +4,13 @@ import os
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+SRC_DIR = PROJECT_ROOT / 'src'
+PACKAGE_DIR = Path(__file__).resolve().parent
 
 
 def _build_root() -> str:
-    candidate = ROOT.parent.joinpath('marioflet', 'bin', 'current')
+    candidate = PROJECT_ROOT.parent.joinpath('marioflet', 'bin')
     if any(
         candidate.joinpath(mode, 'marioflet.exe').is_file()
         for mode in ('debug', 'release')
@@ -23,12 +25,14 @@ def main() -> None:
     if sys.stderr is None:
         sys.stderr = open(os.devnull, 'w', encoding='utf-8')
 
-    os.chdir(ROOT)
+    # The package now lives under `src/`; `marioflet pub` resolves the module
+    # path relative to the working directory, so run from `src/`.
+    os.chdir(SRC_DIR)
     from marioflet.__main__ import pub
 
     pub(
         script='desktop_icon_changer.app',
-        ignore_dirs='extracted_icons',
+        ignore_dirs=str(PACKAGE_DIR / 'extracted_icons'),
         client_binary_path=_build_root(),
         window_size='1170x840',
         min_window_size='900x540',

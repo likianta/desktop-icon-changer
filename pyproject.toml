@@ -11,6 +11,13 @@ dependencies = [
     "pywin32>=311; sys_platform == 'win32'",
 ]
 
+[build-system]
+build-backend = "hatchling.build"
+requires = ["hatchling>=1.29.0"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/desktop_icon_changer"]
+
 [tool.ruff]
 line-length = 80
 

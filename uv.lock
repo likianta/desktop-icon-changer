@@ -231,7 +231,7 @@ wheels = [
 [[package]]
 name = "desktop-icon-changer"
 version = "0.1.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "argsense" },
     { name = "marioflet" },

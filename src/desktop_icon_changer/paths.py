@@ -10,9 +10,8 @@ from pathlib import Path
 class AppPaths:
     """Runtime layout.
 
-    Backups and extracted icons live in `extracted_icons/` at the project
-    root (next to the `desktop_icon_changer` package); exclude that folder
-    from the Flet watcher (`--ignore-dirs extracted_icons`).
+    Backups and extracted icons live in `extracted_icons/` inside the package
+    directory; exclude that folder from the Flet watcher.
     """
 
     home: Path
@@ -21,11 +20,11 @@ class AppPaths:
     @classmethod
     def resolve(cls) -> AppPaths:
         package_dir = Path(__file__).resolve().parent
-        return cls(home=package_dir.parent, package_dir=package_dir)
+        return cls(home=package_dir.parent.parent, package_dir=package_dir)
 
     @property
     def data_dir(self) -> Path:
-        return self.home / 'extracted_icons'
+        return self.package_dir / 'extracted_icons'
 
     @property
     def backups_dir(self) -> Path:

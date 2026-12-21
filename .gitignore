@@ -1,7 +1,7 @@
 /*.log
 /.*/
 /dist/
-/extracted_icons/
+/src/desktop_icon_changer/extracted_icons/
 __pycache__/
 .DS_Store
 !/.images/
