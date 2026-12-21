@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import io
+import json
 import math
 import re
 import warnings
+from dataclasses import asdict
 from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache
@@ -38,6 +40,8 @@ SQUIRCLE_PADDING = 40  # Square padding around the 512 SquircleMask
 SQUIRCLE_OPACITY_MASK = 0.18  # further reduced opacity for the bleed area
 SQUIRCLE_OVERFLOW_DARKEN = 0.45  # tint overflow darker so it reads as a ghost
 SQUIRCLE_SQUARE_BG = (255, 255, 255, 255)
+SQUIRCLE_SQUARE_BG_DARK = (22, 27, 29, 255)  # dark card surface (#161B1D)
+LAST_PARAMS_PATH = EXPORT_DIR / '.last_params.json'
 
 # Same frame set as zapicon's Windows export (max 256; ICO cannot hold 512).
 ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
@@ -118,6 +122,54 @@ def squircle_layout(inner_size: int) -> SquircleLayout:
 class ExportResult:
     path: Path
     sizes: tuple[int, ...]
+
+
+@dataclass
+class SavedParams:
+    params: IconParams
+    preset: str | None = None
+
+
+def save_last_params(params: IconParams, preset: str | None = None) -> None:
+    """Remembers the latest adjustments so they can be reloaded later."""
+    try:
+        EXPORT_DIR.mkdir(parents=True, exist_ok=True)
+        payload = {'params': asdict(params), 'preset': preset}
+        LAST_PARAMS_PATH.write_text(
+            json.dumps(payload, indent=2), encoding='utf-8'
+        )
+    except OSError:
+        pass
+
+
+def load_last_params() -> SavedParams | None:
+    """Loads the saved adjustments; returns None if missing or unreadable."""
+    if not LAST_PARAMS_PATH.is_file():
+        return None
+    try:
+        data = json.loads(LAST_PARAMS_PATH.read_text(encoding='utf-8'))
+        raw = data.get('params') or {}
+        defaults = IconParams()
+        params = IconParams(
+            x_offset=float(raw.get('x_offset', defaults.x_offset)),
+            y_offset=float(raw.get('y_offset', defaults.y_offset)),
+            scale=max(0.1, float(raw.get('scale', defaults.scale))),
+            size=max(
+                MIN_SIZE,
+                min(MAX_SIZE, int(round(float(raw.get('size', defaults.size))))),
+            ),
+            brightness=float(raw.get('brightness', defaults.brightness)),
+            contrast=float(raw.get('contrast', defaults.contrast)),
+            saturation=float(raw.get('saturation', defaults.saturation)),
+            hue=float(raw.get('hue', defaults.hue)),
+            background=str(raw.get('background', defaults.background)),
+        )
+        preset = data.get('preset')
+        if not isinstance(preset, str) or preset not in COLOR_PRESETS:
+            preset = None
+        return SavedParams(params=params, preset=preset)
+    except Exception:  # noqa: BLE001 - corrupt file falls back to defaults
+        return None
 
 
 # ------------------------------------------------------------------ loading
@@ -270,11 +322,13 @@ def render_editor(
     params: IconParams,
     *,
     inner_size: int | None = None,
+    dark: bool = False,
 ) -> Image.Image:
     """Renders the full Square editor preview.
 
-    The Square is opaque white; overflow outside the SquircleMask is darkened
-    and faded to a faint ghost. The inner SquircleMask keeps transparency.
+    The Square is opaque (white in light theme, dark surface in dark theme);
+    overflow outside the SquircleMask is darkened and faded to a faint ghost.
+    The inner SquircleMask keeps transparency.
     """
     inner = int(inner_size if inner_size is not None else params.size)
     inner = max(1, min(inner, 4096))
@@ -289,8 +343,9 @@ def render_editor(
     full_mask.paste(inner_mask, (layout.padding, layout.padding))
     outside = ImageChops.invert(full_mask)
 
-    # Square area: white background plus a darker, very faint overflow ghost.
-    square_bg = Image.new('RGBA', (canvas_size, canvas_size), SQUIRCLE_SQUARE_BG)
+    # Square area: opaque background plus a darker, very faint overflow ghost.
+    square_bg_color = SQUIRCLE_SQUARE_BG_DARK if dark else SQUIRCLE_SQUARE_BG
+    square_bg = Image.new('RGBA', (canvas_size, canvas_size), square_bg_color)
     ghost = ImageEnhance.Brightness(image_layer.convert('RGB')).enhance(
         SQUIRCLE_OVERFLOW_DARKEN
     ).convert('RGBA')
@@ -355,9 +410,11 @@ def _checkerboard(size: int) -> Image.Image:
     return board.convert('RGBA')
 
 
-def render_preview_png(source: Image.Image, params: IconParams) -> bytes:
+def render_preview_png(
+    source: Image.Image, params: IconParams, *, dark: bool = False
+) -> bytes:
     inner = max(MIN_SIZE, min(int(params.size), MAX_SIZE))
-    icon = render_editor(source, params, inner_size=inner)
+    icon = render_editor(source, params, inner_size=inner, dark=dark)
     board = _checkerboard(icon.width).copy()
     board.alpha_composite(icon)
     buffer = io.BytesIO()

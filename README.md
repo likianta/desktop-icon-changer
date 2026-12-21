@@ -178,8 +178,11 @@ uv run python -m marioflet dev icon_clipper.app `
   source pixels.
 - Controls: X/Y offset (percent of canvas), scale, output size (max 512 px),
   brightness, contrast, saturation, hue, color presets, and optional
-  background color for transparent source pixels. The preview shows the full
-  `Square` editor; transparency inside the squircle is shown on a checkerboard.
+  background color for transparent source pixels. **Load last** restores the
+  most recent adjustments (saved automatically when changed or exported). The
+  preview shows the full `Square` editor (white in light theme, dark surface in
+  dark theme) with square corners; transparency inside the squircle is shown
+  on a checkerboard.
 - Export crops to the `SquircleMask` view (`size × size`, rounded corners
   transparent), discarding the extra `Square` padding, and writes multi-size
   ICO files directly to `data/exported_app_icons/` without a file dialog. The

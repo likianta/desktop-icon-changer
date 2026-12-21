@@ -16,7 +16,9 @@ from .clipper import ClipError
 from .clipper import IconParams
 from .clipper import SourceImage
 from .clipper import export_ico
+from .clipper import load_last_params
 from .clipper import load_source_image
+from .clipper import save_last_params
 from .clipper import render_preview_png
 from .clipper import resolve_export_filename
 from .clipper import squircle_layout
@@ -130,7 +132,7 @@ class IconClipper:
             height=448,
             alignment=mf.Alignment.CENTER,
             bgcolor=mf.Colors.SURFACE_CONTAINER_HIGHEST,
-            border_radius=mf.RADIUS,
+            border_radius=0,
             border=mf.Border.all(1, mf.Colors.OUTLINE_VARIANT),
             content=self.preview_placeholder,
         )
@@ -158,9 +160,25 @@ class IconClipper:
             ),
             on_change=lambda e: self._on_background(e.control.value),
         )
+        self.load_last_button = mf.Button(
+            key='param:load-last',
+            content='Load last',
+            leading=mf.LucideIcons.HISTORY,
+            variant=mf.ButtonVariant.GHOST,
+            size=mf.ButtonSize.SM,
+            tooltip='Load the parameters from the last adjustment',
+            on_click=lambda e: self.load_last_parameters(),
+        )
         self.controls_column = mf.Column(
             [
-                self._section_title('Transform'),
+                mf.Row(
+                    [
+                        self._section_title('Transform'),
+                        mf.Container(expand=True),
+                        self.load_last_button,
+                    ],
+                    vertical_alignment=mf.CrossAxisAlignment.CENTER,
+                ),
                 self._make_slider('x_offset'),
                 self._make_slider('y_offset'),
                 self._make_slider('scale'),
@@ -302,6 +320,20 @@ class IconClipper:
         )
         self.page.update()
         self._apply_slider_theme_colors()
+        self._request_preview()
+
+    def _save_last_params(self) -> None:
+        save_last_params(self.params, self.preset_select.value)
+
+    def load_last_parameters(self) -> None:
+        saved = load_last_params()
+        if saved is None:
+            self.set_result('No saved parameters yet.', 'info')
+            return
+        self.params = saved.params
+        self._apply_params_to_controls(preset=saved.preset)
+        self._request_preview()
+        self.set_result('Loaded last parameters.', 'info')
 
     def _make_slider(self, key: str) -> mf.Control:
         label, min_v, max_v, _ = SLIDER_SPECS[key]
@@ -543,6 +575,7 @@ class IconClipper:
             if label is not None:
                 label.value = self._format_value('scale', self.params.scale)
                 label.update()
+            self._save_last_params()
             self._request_preview()
             return
         if key == 'size':
@@ -563,6 +596,7 @@ class IconClipper:
                 label.value = self._format_value('size', new_size)
                 label.update()
             self._sync_scale_control()
+            self._save_last_params()
             self._request_preview()
             return
         number = int(round(value))
@@ -574,6 +608,7 @@ class IconClipper:
         if key in COLOR_KEYS and self.preset_select.value is not None:
             self.preset_select.value = None
             self.preset_select.update()
+        self._save_last_params()
         self._request_preview()
 
     def _apply_preset(self, key: str | None) -> None:
@@ -603,10 +638,12 @@ class IconClipper:
             self.preset_select.update()
         finally:
             self._updating_controls = False
+        self._save_last_params()
         self._request_preview()
 
     def _on_background(self, value: str) -> None:
         self.params.background = value
+        self._save_last_params()
         self._request_preview()
 
     def _apply_params_to_controls(self, preset: str | None) -> None:
@@ -723,9 +760,10 @@ class IconClipper:
             return
         source = self.source
         params = IconParams(**vars(self.params))
+        dark = self.page.theme_mode == mf.ThemeMode.DARK
         try:
             png = await asyncio.to_thread(
-                render_preview_png, source.image, params
+                render_preview_png, source.image, params, dark=dark
             )
         except ClipError as exc:
             if rev == self._preview_rev:
@@ -774,6 +812,7 @@ class IconClipper:
             self.set_result(f'Export failed: {exc}', 'error')
         else:
             sizes = ', '.join(str(size) for size in result.sizes)
+            self._save_last_params()
             self.set_result(
                 f'Exported {result.path.name} · {sizes} px', 'ok'
             )
