@@ -10,6 +10,8 @@ import marioflet as mf
 
 from .clipper import COLOR_PRESETS
 from .clipper import EXPORT_DIR
+from .clipper import MAX_SIZE
+from .clipper import MIN_SIZE
 from .clipper import ClipError
 from .clipper import IconParams
 from .clipper import SourceImage
@@ -17,22 +19,23 @@ from .clipper import export_ico
 from .clipper import load_source_image
 from .clipper import render_preview_png
 from .clipper import resolve_export_filename
+from .clipper import squircle_layout
 from .widgets import ExportNameInput
 from .widgets import pick_image_file
 
 MUTED = mf.Colors.ON_SURFACE_VARIANT
 GREEN = mf.Colors.GREEN_700
 
-# key: (label, min, max, divisions, unit)
-SLIDER_SPECS: dict[str, tuple[str, int, int, int, str]] = {
-    'x_offset': ('X offset', -100, 100, 200, '%'),
-    'y_offset': ('Y offset', -100, 100, 200, '%'),
-    'scale': ('Scale', 10, 300, 290, '%'),
-    'size': ('Size', 64, 1024, 60, ' px'),
-    'brightness': ('Brightness', 0, 200, 200, '%'),
-    'contrast': ('Contrast', 0, 200, 200, '%'),
-    'saturation': ('Saturation', 0, 200, 200, '%'),
-    'hue': ('Hue', -180, 180, 360, '°'),
+# key: (label, min, max, unit)
+SLIDER_SPECS: dict[str, tuple[str, float, float, str]] = {
+    'x_offset': ('X offset', -100, 100, '%'),
+    'y_offset': ('Y offset', -100, 100, '%'),
+    'scale': ('Scale', 1, 300, '%'),
+    'size': ('Size', MIN_SIZE, MAX_SIZE, ' px'),
+    'brightness': ('Brightness', 0, 200, '%'),
+    'contrast': ('Contrast', 0, 200, '%'),
+    'saturation': ('Saturation', 0, 200, '%'),
+    'hue': ('Hue', -180, 180, '°'),
 }
 
 COLOR_KEYS = ('brightness', 'contrast', 'saturation', 'hue')
@@ -192,7 +195,13 @@ class IconClipper:
 
         # Result bar
         self.result_icon = mf.Icon(
-            mf.LucideIcons.INFO, size=mf.ICON_SIZE_SM, color=MUTED
+            mf.LucideIcons.INFO, size=14, color=MUTED
+        )
+        self.result_icon_box = mf.Container(
+            width=18,
+            height=18,
+            alignment=mf.Alignment.CENTER,
+            content=self.result_icon,
         )
         self.result_text = mf.Text(
             '',
@@ -210,7 +219,9 @@ class IconClipper:
             ),
             bgcolor=mf.Colors.SURFACE_CONTAINER_HIGHEST,
             content=mf.Row(
-                [self.result_icon, self.result_text], spacing=mf.SPACE_2
+                [self.result_icon_box, self.result_text],
+                spacing=mf.SPACE_2,
+                vertical_alignment=mf.CrossAxisAlignment.CENTER,
             ),
         )
 
@@ -260,7 +271,7 @@ class IconClipper:
         )
 
     def _make_slider(self, key: str) -> mf.Control:
-        label, min_v, max_v, divisions, _ = SLIDER_SPECS[key]
+        label, min_v, max_v, _ = SLIDER_SPECS[key]
         initial = getattr(self.params, key)
         value_label = mf.MonoText(
             self._format_value(key, initial),
@@ -273,7 +284,9 @@ class IconClipper:
             value=initial,
             min=min_v,
             max=max_v,
-            divisions=divisions,
+            thumb_color=mf.Colors.PRIMARY,
+            active_track_color=mf.Colors.PRIMARY,
+            inactive_track_color=mf.Colors.OUTLINE_VARIANT,
             on_change=lambda e, key=key: self._on_slider(
                 key, e.control.value
             ),
@@ -289,7 +302,10 @@ class IconClipper:
                     ],
                     spacing=mf.SPACE_2,
                 ),
-                slider,
+                mf.Container(
+                    padding=mf.Padding.symmetric(horizontal=mf.SPACE_1),
+                    content=slider,
+                ),
             ],
             spacing=2,
             tight=True,
@@ -362,7 +378,7 @@ class IconClipper:
                             ),
                             mf.Container(expand=True),
                             mf.Text(
-                                'macOS squircle mask · n = 4.5',
+                                'SquircleMask 512 base · padding 40 · dark ghost',
                                 size=mf.FONT_SIZE_XS,
                                 color=MUTED,
                             ),
@@ -374,8 +390,9 @@ class IconClipper:
                         content=self.preview_box,
                     ),
                     mf.Text(
-                        'Transparent corners show as a checkerboard; the '
-                        'exported ICO keeps transparency.',
+                        'Preview shows the Square editor; export crops to the '
+                        'SquircleMask view. Overflow outside the squircle is '
+                        'darkened and faded as a faint ghost.',
                         size=mf.FONT_SIZE_XS,
                         color=MUTED,
                     ),
@@ -446,11 +463,72 @@ class IconClipper:
 
     @staticmethod
     def _format_value(key: str, value) -> str:
-        unit = SLIDER_SPECS[key][4]
+        unit = SLIDER_SPECS[key][3]
+        if key == 'scale':
+            return f'{float(value):.0f}{unit}'
         return f'{int(round(value))}{unit}'
+
+    def _auto_fit_scale(self, canvas_size: int | None = None) -> float:
+        """Scale (%) that aligns LoadedImage's short side to SquircleMask."""
+        if self.source is None:
+            return 100.0
+        size = self.params.size if canvas_size is None else canvas_size
+        inner = squircle_layout(size).inner
+        short_side = max(1, min(self.source.width, self.source.height))
+        return inner / short_side * 100.0
+
+    def _sync_scale_control(self) -> None:
+        slider = self.sliders.get('scale')
+        label = self.value_labels.get('scale')
+        if slider is None:
+            return
+        auto = self._auto_fit_scale()
+        lo = max(1.0, round(auto * 0.1, 2))
+        hi = max(300.0, round(auto * 3.0, 2))
+        value = max(lo, min(hi, float(self.params.scale)))
+        self.params.scale = value
+        self._updating_controls = True
+        try:
+            slider.min = lo
+            slider.max = hi
+            slider.value = value
+            if label is not None:
+                label.value = self._format_value('scale', value)
+                label.update()
+            slider.update()
+        finally:
+            self._updating_controls = False
 
     def _on_slider(self, key: str, value) -> None:
         if self._updating_controls:
+            return
+        if key == 'scale':
+            self.params.scale = round(float(value), 2)
+            label = self.value_labels.get('scale')
+            if label is not None:
+                label.value = self._format_value('scale', self.params.scale)
+                label.update()
+            self._request_preview()
+            return
+        if key == 'size':
+            new_size = max(
+                MIN_SIZE,
+                min(MAX_SIZE, int(round(float(value) / 16.0) * 16)),
+            )
+            old_size = self.params.size
+            if new_size == old_size:
+                return
+            if self.source is not None:
+                old_inner = squircle_layout(old_size).inner
+                new_inner = squircle_layout(new_size).inner
+                self.params.scale *= new_inner / old_inner
+            self.params.size = new_size
+            label = self.value_labels.get('size')
+            if label is not None:
+                label.value = self._format_value('size', new_size)
+                label.update()
+            self._sync_scale_control()
+            self._request_preview()
             return
         number = int(round(value))
         setattr(self.params, key, number)
@@ -500,6 +578,8 @@ class IconClipper:
         self._updating_controls = True
         try:
             for key, slider in self.sliders.items():
+                if key == 'scale':
+                    continue
                 value = getattr(self.params, key)
                 slider.value = value
                 slider.update()
@@ -512,9 +592,11 @@ class IconClipper:
             self.preset_select.update()
         finally:
             self._updating_controls = False
+        self._sync_scale_control()
 
     def reset_adjustments(self) -> None:
         self.params = IconParams()
+        self.params.scale = self._auto_fit_scale()
         self._apply_params_to_controls(preset='original')
         self._request_preview()
 
@@ -578,6 +660,7 @@ class IconClipper:
             return
         self.source = source
         self.params = IconParams()
+        self.params.scale = self._auto_fit_scale()
         self._apply_params_to_controls(preset='original')
         self.info_text.value = (
             f'{source.path.name} · {source.format} '

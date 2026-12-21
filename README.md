@@ -167,18 +167,26 @@ uv run python -m marioflet dev icon_clipper.app `
   -z 1180x860 --min-window-size 960x640
 ```
 
-- Mask: full-bleed superellipse squircle (`|x/a|^n + |y/a|^n = 1`) with
-  `n = 4.5`, matching the reference macOS-style icon batch. Apple does not
-  publish an exact continuous-corner formula; Pillow has no built-in squircle,
-  so the mask is generated as a supersampled polygon and applied with Pillow.
-- Controls: X/Y offset (percent of canvas), scale, output size, brightness,
-  contrast, saturation, hue, color presets, and optional background color for
-  transparent source pixels. The preview shows transparency on a checkerboard.
-- Export writes multi-size ICO files (`16, 24, 32, 48, 64, 128, 256` px, up to
-  the selected size) directly to `data/exported_app_icons/` without a file
-  dialog. Filenames default to `$ymd-$hns.ico` (`$ymd` = YYYYMMDD, `$hns` =
-  HHMMSS); illegal filename characters are stripped and existing files are
-  overwritten silently.
+- Mask (`Square > SquircleMask > LoadedImage`): a 512×512 `SquircleMask`
+  reference with a centered superellipse squircle (`|x/a|^n + |y/a|^n = 1`,
+  `n = 4.5`, transparent-mesh background). The surrounding `Square` adds
+  `padding = 40` (at the 512 px reference), showing an opaque white editor
+  canvas. `LoadedImage` is auto-scaled so its short side aligns with the
+  `SquircleMask`; any longer-side overflow into the `Square` padding is
+  darkened (`0.45`) and faded to `0.18` opacity as a faint ghost. The Scale
+  control shows the current `LoadedImage` scale percentage relative to the
+  source pixels.
+- Controls: X/Y offset (percent of canvas), scale, output size (max 512 px),
+  brightness, contrast, saturation, hue, color presets, and optional
+  background color for transparent source pixels. The preview shows the full
+  `Square` editor; transparency inside the squircle is shown on a checkerboard.
+- Export crops to the `SquircleMask` view (`size × size`, rounded corners
+  transparent), discarding the extra `Square` padding, and writes multi-size
+  ICO files directly to `data/exported_app_icons/` without a file dialog. The
+  frame set matches zapicon's Windows export: `16, 20, 24, 32, 40, 48, 64,
+  128, 256` px (no 512 px frame, since ICO caps at 256). Filenames default to
+  `$ymd-$hns.ico` (`$ymd` = YYYYMMDD, `$hns` = HHMMSS); illegal filename
+  characters are stripped and existing files are overwritten silently.
 - Pillow 13 reads ICNS natively on all platforms (including the PNG-backed
   chunks in modern macOS icons), so `icnsutil` is not required.
 

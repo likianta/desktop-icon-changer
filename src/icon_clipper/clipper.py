@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import math
 import re
+import warnings
 from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache
@@ -27,10 +28,22 @@ SUPPORTED_SUFFIXES = {'.png', '.icns', '.ico', '.jpg', '.jpeg', '.webp'}
 # Apple does not publish an exact formula, so this is a tunable approximation.
 SQUIRCLE_EXPONENT = 4.5
 
-ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
-DEFAULT_SIZE = 1024
-MIN_SIZE = 32
-MAX_SIZE = 1024
+# Layout spec (SquircleMask is designed at 512x512):
+#   Square(radius=0, bg=white, opacity_mask=<dark & faint>, padding=40)[
+#       SquircleMask(align=center, bg=transparent_mesh)[LoadedImage]
+#   ]
+# The Square is only the editing preview; export crops to SquircleMask.
+DESIGN_SIZE = 512  # SquircleMask inner size at the 512 reference
+SQUIRCLE_PADDING = 40  # Square padding around the 512 SquircleMask
+SQUIRCLE_OPACITY_MASK = 0.18  # further reduced opacity for the bleed area
+SQUIRCLE_OVERFLOW_DARKEN = 0.45  # tint overflow darker so it reads as a ghost
+SQUIRCLE_SQUARE_BG = (255, 255, 255, 255)
+
+# Same frame set as zapicon's Windows export (max 256; ICO cannot hold 512).
+ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
+DEFAULT_SIZE = 512
+MIN_SIZE = 64
+MAX_SIZE = 512
 DEFAULT_EXPORT_TEMPLATE = '$ymd-$hns'
 
 _ILLEGAL_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
@@ -65,7 +78,10 @@ class ClipError(Exception):
 class IconParams:
     x_offset: float = 0.0  # percent of canvas
     y_offset: float = 0.0  # percent of canvas
-    scale: float = 100.0  # percent; 100 fits the longer side to the canvas
+    # scale is the LoadedImage scale in percent relative to the original image
+    # pixels (100 = 1024 px image drawn at 1024 px). The app sets it on load
+    # so the image's short side aligns with the SquircleMask.
+    scale: float = 100.0
     size: int = DEFAULT_SIZE  # master/export canvas edge in px
     brightness: float = 100.0
     contrast: float = 100.0
@@ -81,6 +97,21 @@ class SourceImage:
     format: str
     width: int
     height: int
+
+
+@dataclass
+class SquircleLayout:
+    canvas: int  # outer Square size (inner + 2 * padding)
+    padding: int
+    inner: int  # SquircleMask / exported artboard size
+
+
+def squircle_layout(inner_size: int) -> SquircleLayout:
+    """Layout for a SquircleMask `inner_size` (512 at the reference design)."""
+    inner = max(1, int(inner_size))
+    padding = round(inner * SQUIRCLE_PADDING / DESIGN_SIZE)
+    canvas = inner + 2 * padding
+    return SquircleLayout(canvas=canvas, padding=padding, inner=inner)
 
 
 @dataclass
@@ -109,20 +140,16 @@ def load_source_image(path: str | Path) -> SourceImage:
             'Supported: PNG, ICNS, ICO, JPG, WebP.'
         )
     try:
-        image = Image.open(source_path)
-        if image.format == 'ICO':
-            # Pillow loads the largest size by default; make that explicit in
-            # case the frame order differs.
-            sizes = getattr(image, 'ico', None)
-            if sizes is not None:
-                available = sizes.sizes()
-                if available:
-                    best = max(available, key=lambda s: s[0] * s[1])
-                    image.size = best
-        image.load()
-        fmt = image.format or suffix.lstrip('.').upper()
-        width, height = image.size
-        rgba = image.convert('RGBA')
+        with warnings.catch_warnings():
+            # Third-party ICOs may contain non-standard high-res entries;
+            # ignore Pillow's advisory warnings about them.
+            warnings.simplefilter('ignore', UserWarning)
+            with Image.open(source_path) as image:
+                # Pillow picks the largest ICO frame itself.
+                image.load()
+                fmt = image.format or suffix.lstrip('.').upper()
+                width, height = image.size
+                rgba = image.convert('RGBA')
     except ClipError:
         raise
     except Exception as exc:  # noqa: BLE001 - Pillow raises many types
@@ -214,43 +241,100 @@ def squircle_mask(size: int, exponent: float = SQUIRCLE_EXPONENT) -> Image.Image
 # ----------------------------------------------------------------- render
 
 
+def _scaled_image_layer(
+    source: Image.Image, params: IconParams, canvas: int, inner: int
+) -> Image.Image:
+    """Places LoadedImage centered in a `canvas` square; offsets use `inner`."""
+    adjusted = apply_color_adjustments(source, params)
+    factor = max(0.001, float(params.scale) / 100.0)
+    new_w = max(1, round(adjusted.width * factor))
+    new_h = max(1, round(adjusted.height * factor))
+    resized = adjusted.resize((new_w, new_h), Image.Resampling.LANCZOS)
+    dx = round(
+        canvas / 2
+        - new_w / 2
+        + (float(params.x_offset) / 100.0) * inner
+    )
+    dy = round(
+        canvas / 2
+        - new_h / 2
+        + (float(params.y_offset) / 100.0) * inner
+    )
+    layer = Image.new('RGBA', (canvas, canvas), (0, 0, 0, 0))
+    layer.paste(resized, (dx, dy))
+    return layer
+
+
+def render_editor(
+    source: Image.Image,
+    params: IconParams,
+    *,
+    inner_size: int | None = None,
+) -> Image.Image:
+    """Renders the full Square editor preview.
+
+    The Square is opaque white; overflow outside the SquircleMask is darkened
+    and faded to a faint ghost. The inner SquircleMask keeps transparency.
+    """
+    inner = int(inner_size if inner_size is not None else params.size)
+    inner = max(1, min(inner, 4096))
+    layout = squircle_layout(inner)
+    canvas_size = layout.canvas
+
+    image_layer = _scaled_image_layer(
+        source, params, canvas_size, layout.inner
+    )
+    inner_mask = squircle_mask(layout.inner, SQUIRCLE_EXPONENT)
+    full_mask = Image.new('L', (canvas_size, canvas_size), 0)
+    full_mask.paste(inner_mask, (layout.padding, layout.padding))
+    outside = ImageChops.invert(full_mask)
+
+    # Square area: white background plus a darker, very faint overflow ghost.
+    square_bg = Image.new('RGBA', (canvas_size, canvas_size), SQUIRCLE_SQUARE_BG)
+    ghost = ImageEnhance.Brightness(image_layer.convert('RGB')).enhance(
+        SQUIRCLE_OVERFLOW_DARKEN
+    ).convert('RGBA')
+    ghost_alpha = ImageChops.multiply(
+        image_layer.getchannel('A'), outside
+    ).point(lambda a: round(a * SQUIRCLE_OPACITY_MASK))
+    ghost.putalpha(ghost_alpha)
+    canvas = Image.alpha_composite(square_bg, ghost)
+
+    # SquircleMask view: transparent mesh, optional background, LoadedImage.
+    background = parse_background(params.background)
+    if background is None:
+        artboard = image_layer
+    else:
+        artboard = Image.alpha_composite(
+            Image.new('RGBA', (canvas_size, canvas_size), background),
+            image_layer,
+        )
+    artboard = artboard.copy()
+    artboard.putalpha(ImageChops.multiply(artboard.getchannel('A'), full_mask))
+    return Image.composite(artboard, canvas, full_mask)
+
+
 def render_icon(
     source: Image.Image,
     params: IconParams,
     *,
-    canvas_size: int | None = None,
+    inner_size: int | None = None,
 ) -> Image.Image:
-    """Applies color/transform controls, background and the squircle mask."""
-    size = int(canvas_size if canvas_size is not None else params.size)
-    size = max(1, min(size, 4096))
-    adjusted = apply_color_adjustments(source, params)
-
-    scale = max(1.0, float(params.scale)) / 100.0
-    factor = scale * size / max(1, max(adjusted.width, adjusted.height))
-    new_w = max(1, round(adjusted.width * factor))
-    new_h = max(1, round(adjusted.height * factor))
-    resized = adjusted.resize((new_w, new_h), Image.Resampling.LANCZOS)
-
-    dx = round(
-        size / 2 - new_w / 2 + (float(params.x_offset) / 100.0) * size
-    )
-    dy = round(
-        size / 2 - new_h / 2 + (float(params.y_offset) / 100.0) * size
-    )
-    layer = Image.new('RGBA', (size, size), (0, 0, 0, 0))
-    layer.paste(resized, (dx, dy))
-
+    """Renders the exported SquircleMask view (cropped, transparent corners)."""
+    inner = int(inner_size if inner_size is not None else params.size)
+    inner = max(1, min(inner, 4096))
+    image_layer = _scaled_image_layer(source, params, inner, inner)
     background = parse_background(params.background)
     if background is None:
-        canvas = layer
+        artboard = image_layer
     else:
-        canvas = Image.new('RGBA', (size, size), background)
-        canvas = Image.alpha_composite(canvas, layer)
-
-    mask = squircle_mask(size, SQUIRCLE_EXPONENT)
-    alpha = ImageChops.multiply(canvas.getchannel('A'), mask)
-    canvas.putalpha(alpha)
-    return canvas
+        artboard = Image.alpha_composite(
+            Image.new('RGBA', (inner, inner), background), image_layer
+        )
+    artboard = artboard.copy()
+    mask = squircle_mask(inner, SQUIRCLE_EXPONENT)
+    artboard.putalpha(ImageChops.multiply(artboard.getchannel('A'), mask))
+    return artboard
 
 
 # ----------------------------------------------------------------- preview
@@ -272,9 +356,9 @@ def _checkerboard(size: int) -> Image.Image:
 
 
 def render_preview_png(source: Image.Image, params: IconParams) -> bytes:
-    preview_size = max(MIN_SIZE, min(int(params.size), 512))
-    icon = render_icon(source, params, canvas_size=preview_size)
-    board = _checkerboard(preview_size).copy()
+    inner = max(MIN_SIZE, min(int(params.size), MAX_SIZE))
+    icon = render_editor(source, params, inner_size=inner)
+    board = _checkerboard(icon.width).copy()
     board.alpha_composite(icon)
     buffer = io.BytesIO()
     board.save(buffer, format='PNG')
@@ -323,7 +407,8 @@ def export_ico(
     target = directory / filename
 
     master_size = max(MIN_SIZE, min(int(params.size), MAX_SIZE))
-    master = render_icon(source, params, canvas_size=master_size)
+    # Export only the SquircleMask view (Square padding is discarded).
+    master = render_icon(source, params, inner_size=master_size)
     sizes = tuple(s for s in ICO_SIZES if s <= master_size)
     if not sizes:
         sizes = (master_size,)
