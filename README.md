@@ -150,6 +150,38 @@ Runtime files live in `src/desktop_icon_changer/extracted_icons/`:
 This folder is excluded from git (`.gitignore`). Deleting it only clears the
 preview cache and restore history; it does not affect your desktop shortcuts.
 
+## Icon Clipper
+
+Icon Clipper turns PNG / ICNS / ICO / JPG / WebP images into macOS-style
+continuous-corner `.ico` files.
+
+```powershell
+# desktop / release entry
+uv run python -m icon_clipper
+
+# development with the marioflet debug client (run from src/)
+cd src
+uv run python -m marioflet dev icon_clipper.app `
+  --ignore-dirs ../data `
+  -b C:\Likianta\workspace\dev.master.likianta\marioflet\bin `
+  -z 1180x860 --min-window-size 960x640
+```
+
+- Mask: full-bleed superellipse squircle (`|x/a|^n + |y/a|^n = 1`) with
+  `n = 4.5`, matching the reference macOS-style icon batch. Apple does not
+  publish an exact continuous-corner formula; Pillow has no built-in squircle,
+  so the mask is generated as a supersampled polygon and applied with Pillow.
+- Controls: X/Y offset (percent of canvas), scale, output size, brightness,
+  contrast, saturation, hue, color presets, and optional background color for
+  transparent source pixels. The preview shows transparency on a checkerboard.
+- Export writes multi-size ICO files (`16, 24, 32, 48, 64, 128, 256` px, up to
+  the selected size) directly to `data/exported_app_icons/` without a file
+  dialog. Filenames default to `$ymd-$hns.ico` (`$ymd` = YYYYMMDD, `$hns` =
+  HHMMSS); illegal filename characters are stripped and existing files are
+  overwritten silently.
+- Pillow 13 reads ICNS natively on all platforms (including the PNG-backed
+  chunks in modern macOS icons), so `icnsutil` is not required.
+
 ## Tech notes
 
 - **Flet 1.x** provides the Python UI layer and the Flutter-rendered desktop
@@ -182,7 +214,12 @@ desktop-icon-changer/
 │  │  ├─ shortcuts.py      scan/apply/restore/repair .lnk operations
 │  │  ├─ icon_template.ico bundled template icon
 │  │  └─ extracted_icons/  runtime cache and backups (git-ignored)
-│  └─ icon_clipper/        icon normalization tool (work in progress)
+│  └─ icon_clipper/
+│     ├─ __main__.py       release launcher entry
+│     ├─ app.py            Icon Clipper UI
+│     ├─ clipper.py        loading, squircle mask, adjustments, ICO export
+│     └─ widgets.py        ExportNameInput / native image picker
+├─ data/exported_app_icons/ exported ICO files (git-ignored except .gitkeep)
 ├─ pyproject.toml
 ├─ uv.lock
 └─ README.md

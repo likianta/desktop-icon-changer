@@ -1,7 +1,11 @@
 /*.log
 /.*/
+/data/exported_app_icons/*
 /dist/
+/data/exported_app_icons/*
+!/data/exported_app_icons/.gitkeep
 /src/desktop_icon_changer/extracted_icons/
 __pycache__/
 .DS_Store
 !/.images/
+!/data/exported_app_icons/.gitkeep
