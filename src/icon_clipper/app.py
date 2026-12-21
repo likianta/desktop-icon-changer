@@ -58,6 +58,15 @@ class IconClipper:
         self.info_text = mf.Text(
             'No image', size=mf.FONT_SIZE_XS, color=MUTED, max_lines=1
         )
+        self.theme_button = mf.IconButton(
+            key='header:theme',
+            icon=mf.LucideIcons.MOON,
+            variant=mf.ButtonVariant.GHOST,
+            color=mf.Colors.PRIMARY,
+            hover_color=mf.Colors.PRIMARY,
+            tooltip='Toggle theme',
+            on_click=lambda e: self.toggle_theme_mode(),
+        )
         self.open_export_button = mf.IconButton(
             key='header:open-export',
             icon=mf.LucideIcons.FOLDER_OPEN,
@@ -209,7 +218,7 @@ class IconClipper:
             selectable=True,
             color=MUTED,
             expand=True,
-            max_lines=2,
+            max_lines=1,
             overflow=mf.TextOverflow.ELLIPSIS,
         )
         self.result_bar = mf.Container(
@@ -270,6 +279,30 @@ class IconClipper:
             color=MUTED,
         )
 
+    def _theme_primary(self) -> str:
+        """Shadcn theme primary, matching buttons instead of M3 tonal primary."""
+        if self.page.theme_mode == mf.ThemeMode.DARK:
+            return mf.DARK_COLORS.primary
+        return mf.LIGHT_COLORS.primary
+
+    def _apply_slider_theme_colors(self) -> None:
+        primary = self._theme_primary()
+        for slider in self.sliders.values():
+            slider.thumb_color = primary
+            slider.active_track_color = primary
+            slider.update()
+
+    def toggle_theme_mode(self) -> None:
+        dark = self.page.theme_mode == mf.ThemeMode.DARK
+        self.page.theme_mode = (
+            mf.ThemeMode.LIGHT if dark else mf.ThemeMode.DARK
+        )
+        self.theme_button.icon = (
+            mf.LucideIcons.MOON if dark else mf.LucideIcons.SUN
+        )
+        self.page.update()
+        self._apply_slider_theme_colors()
+
     def _make_slider(self, key: str) -> mf.Control:
         label, min_v, max_v, _ = SLIDER_SPECS[key]
         initial = getattr(self.params, key)
@@ -279,13 +312,14 @@ class IconClipper:
             color=MUTED,
         )
         self.value_labels[key] = value_label
+        primary = self._theme_primary()
         slider = mf.Slider(
             key=f'param:{key}',
             value=initial,
             min=min_v,
             max=max_v,
-            thumb_color=mf.Colors.PRIMARY,
-            active_track_color=mf.Colors.PRIMARY,
+            thumb_color=primary,
+            active_track_color=primary,
             inactive_track_color=mf.Colors.OUTLINE_VARIANT,
             on_change=lambda e, key=key: self._on_slider(
                 key, e.control.value
@@ -336,6 +370,7 @@ class IconClipper:
                     ),
                     self.info_text,
                     mf.Container(expand=True),
+                    self.theme_button,
                     self.open_export_button,
                     self.reset_button,
                 ],
