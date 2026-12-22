@@ -5,7 +5,9 @@ from __future__ import annotations
 import io
 import json
 import math
+import os
 import re
+import tempfile
 import warnings
 from dataclasses import asdict
 from dataclasses import dataclass
@@ -499,12 +501,28 @@ def export_ico(
     sizes = tuple(s for s in ICO_SIZES if s <= master_size)
     if not sizes:
         sizes = (master_size,)
+    tmp_path: Path | None = None
     try:
+        # Write the whole ICO next to the destination and replace atomically so
+        # folder watchers / shell thumbnailers (e.g. XyPlorer) never observe a
+        # partially-written file and cache a generic icon for it.
+        fd, tmp_name = tempfile.mkstemp(
+            prefix=f'.{filename}.', suffix='.tmp', dir=directory
+        )
+        os.close(fd)
+        tmp_path = Path(tmp_name)
         master.save(
-            target,
+            tmp_path,
             format='ICO',
             sizes=[(s, s) for s in sizes],
         )
+        os.replace(tmp_path, target)
+        tmp_path = None
     except Exception as exc:  # noqa: BLE001 - surface as user message
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
         raise ClipError(f'Cannot export ICO: {exc}') from exc
     return ExportResult(path=target, sizes=sizes)
