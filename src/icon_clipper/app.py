@@ -858,11 +858,11 @@ class IconClipper:
             shape='squircle',
             exponent=SQUIRCLE_EXPONENT,
             fit='cover',
-            scale=self._stage_scale(),
+            zoom=self._stage_scale(),
             offset_x=float(self.params.x_offset) / 100.0,
             offset_y=float(self.params.y_offset) / 100.0,
-            min_scale=min_scale,
-            max_scale=max_scale,
+            min_zoom=min_scale,
+            max_zoom=max_scale,
             interactive=True,
             wheel_zoom=True,
             pan_enabled=True,
@@ -897,11 +897,11 @@ class IconClipper:
         stage.mask_bgcolor = mask_bg
         stage.checkerboard = checkerboard
         stage.exponent = SQUIRCLE_EXPONENT
-        stage.scale = scale
+        stage.zoom = scale
         stage.offset_x = float(self.params.x_offset) / 100.0
         stage.offset_y = float(self.params.y_offset) / 100.0
-        stage.min_scale = min_scale
-        stage.max_scale = max_scale
+        stage.min_zoom = min_scale
+        stage.max_zoom = max_scale
         if pulse:
             self._stage_pulse_rev += 1
             stage.reveal_pulse = self._stage_pulse_rev
