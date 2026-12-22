@@ -167,22 +167,26 @@ uv run python -m marioflet dev icon_clipper.app `
   -z 1180x860 --min-window-size 960x640
 ```
 
+- **Icon Workbench** (left side): drop an image file anywhere onto it (or use
+  Browse / the path field) to load it and refresh `OriginPathInput`. The
+  preview is rendered natively in Flutter by marioflet's `MaskedImageStage`
+  extension: scroll to zoom, drag to adjust X/Y offset, and the right-side
+  sliders update in real time. The `ClippingArea` between the `Square` and
+  `SquircleMask` stays completely hidden at rest; it only reveals the
+  darkened overflow ghost (`0.45` brightness / `0.18` opacity) while dragging,
+  wheel-zooming, or changing Properties controls.
 - Mask (`Square > SquircleMask > LoadedImage`): a 512×512 `SquircleMask`
   reference with a centered superellipse squircle (`|x/a|^n + |y/a|^n = 1`,
   `n = 4.5`, transparent-mesh background). The surrounding `Square` adds
-  `padding = 40` (at the 512 px reference), showing an opaque white editor
-  canvas. `LoadedImage` is auto-scaled so its short side aligns with the
-  `SquircleMask`; any longer-side overflow into the `Square` padding is
-  darkened (`0.45`) and faded to `0.18` opacity as a faint ghost. The Scale
-  control shows the current `LoadedImage` scale percentage relative to the
-  source pixels.
+  `padding = 40` (at the 512 px reference), with a white canvas in light theme
+  and dark surface in dark theme. `LoadedImage` is auto-scaled so its short
+  side aligns with the `SquircleMask`. The Scale control shows the current
+  `LoadedImage` scale percentage relative to the source pixels.
 - Controls: X/Y offset (percent of canvas), scale, output size (max 512 px),
   brightness, contrast, saturation, hue, color presets, and optional
   background color for transparent source pixels. **Load last** restores the
-  most recent adjustments (saved automatically when changed or exported). The
-  preview shows the full `Square` editor (white in light theme, dark surface in
-  dark theme) with square corners; transparency inside the squircle is shown
-  on a checkerboard.
+  most recent adjustments (saved automatically when changed or exported).
+  Transparency inside the squircle is shown on a checkerboard.
 - Export crops to the `SquircleMask` view (`size × size`, rounded corners
   transparent), discarding the extra `Square` padding, and writes multi-size
   ICO files directly to `data/exported_app_icons/` without a file dialog. The

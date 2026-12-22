@@ -15,12 +15,17 @@ from .clipper import MIN_SIZE
 from .clipper import ClipError
 from .clipper import IconParams
 from .clipper import SourceImage
+from .clipper import SQUIRCLE_EXPONENT
+from .clipper import SQUIRCLE_OPACITY_MASK
+from .clipper import SQUIRCLE_OVERFLOW_DARKEN
+from .clipper import encode_preview_image
 from .clipper import export_ico
 from .clipper import load_last_params
 from .clipper import load_source_image
-from .clipper import save_last_params
-from .clipper import render_preview_png
+from .clipper import parse_background
+from .clipper import prepare_preview_assets
 from .clipper import resolve_export_filename
+from .clipper import save_last_params
 from .clipper import squircle_layout
 from .widgets import ExportNameInput
 from .widgets import pick_image_file
@@ -52,7 +57,13 @@ class IconClipper:
         self.result_kind = ''
         self._updating_controls = False
         self._path_rev = 0
-        self._preview_rev = 0
+        self._save_rev = 0
+        self._stage_image_task_rev = 0
+        self._stage_image_rev = 0
+        self._stage_pulse_rev = 0
+        self._stage_png_bytes = b''
+        self._stage_base_image = None
+        self.stage: mf.MaskedImageStage | None = None
         self.sliders: dict[str, mf.Slider] = {}
         self.value_labels: dict[str, mf.MonoText] = {}
 
@@ -112,7 +123,7 @@ class IconClipper:
             [
                 mf.Icon(mf.LucideIcons.IMAGE, size=42, color=mf.Colors.OUTLINE),
                 mf.Text(
-                    'Choose an image to start',
+                    'Drop an image here or choose one',
                     size=mf.FONT_SIZE_SM,
                     color=MUTED,
                 ),
@@ -320,10 +331,20 @@ class IconClipper:
         )
         self.page.update()
         self._apply_slider_theme_colors()
-        self._request_preview()
+        self._sync_stage_props()
 
     def _save_last_params(self) -> None:
         save_last_params(self.params, self.preset_select.value)
+
+    def _schedule_save_params(self) -> None:
+        self._save_rev += 1
+        rev = self._save_rev
+        self.page.run_task(self._debounced_save_params, rev)
+
+    async def _debounced_save_params(self, rev: int) -> None:
+        await asyncio.sleep(0.25)
+        if rev == self._save_rev:
+            self._save_last_params()
 
     def load_last_parameters(self) -> None:
         saved = load_last_params()
@@ -332,7 +353,8 @@ class IconClipper:
             return
         self.params = saved.params
         self._apply_params_to_controls(preset=saved.preset)
-        self._request_preview()
+        self._sync_stage_props(pulse=True)
+        self._request_stage_image()
         self.set_result('Loaded last parameters.', 'info')
 
     def _make_slider(self, key: str) -> mf.Control:
@@ -426,47 +448,55 @@ class IconClipper:
         )
 
     def _body(self) -> mf.Control:
-        left = mf.Container(
+        left = mf.FileDropZone(
+            key='workbench',
             expand=True,
-            padding=mf.Padding.only(
-                left=mf.SPACE_5,
-                top=mf.SPACE_4,
-                right=mf.SPACE_5,
-                bottom=mf.SPACE_4,
-            ),
-            content=mf.Column(
-                [
-                    mf.Row(
-                        [
-                            mf.Text(
-                                'Preview',
-                                size=mf.FONT_SIZE_SM,
-                                weight=mf.FontWeight.BOLD,
-                            ),
-                            mf.Container(expand=True),
-                            mf.Text(
-                                'SquircleMask 512 base · padding 40 · dark ghost',
-                                size=mf.FONT_SIZE_XS,
-                                color=MUTED,
-                            ),
-                        ]
-                    ),
-                    mf.Container(
-                        expand=True,
-                        alignment=mf.Alignment.CENTER,
-                        content=self.preview_box,
-                    ),
-                    mf.Text(
-                        'Preview shows the Square editor; export crops to the '
-                        'SquircleMask view. Overflow outside the squircle is '
-                        'darkened and faded as a faint ghost.',
-                        size=mf.FONT_SIZE_XS,
-                        color=MUTED,
-                    ),
-                ],
-                spacing=mf.SPACE_3,
-                expand=True,
-                horizontal_alignment=mf.CrossAxisAlignment.STRETCH,
+            accept='.png,.icns,.ico,.jpg,.jpeg,.webp',
+            multiple=False,
+            on_drop=self._on_workbench_drop,
+            content=mf.Container(
+                padding=mf.Padding.only(
+                    left=mf.SPACE_5,
+                    top=mf.SPACE_4,
+                    right=mf.SPACE_5,
+                    bottom=mf.SPACE_4,
+                ),
+                content=mf.Column(
+                    [
+                        mf.Row(
+                            [
+                                mf.Text(
+                                    'Icon Workbench',
+                                    size=mf.FONT_SIZE_SM,
+                                    weight=mf.FontWeight.BOLD,
+                                ),
+                                mf.Container(expand=True),
+                                mf.Text(
+                                    'SquircleMask 512 base · padding 40 · '
+                                    'drag / wheel to transform',
+                                    size=mf.FONT_SIZE_XS,
+                                    color=MUTED,
+                                ),
+                            ]
+                        ),
+                        mf.Container(
+                            expand=True,
+                            alignment=mf.Alignment.CENTER,
+                            content=self.preview_box,
+                        ),
+                        mf.Text(
+                            'Drop an image anywhere here to load it. Drag the '
+                            'image to move, scroll to zoom; the clipped area '
+                            'shows only while adjusting. Export crops to the '
+                            'SquircleMask view.',
+                            size=mf.FONT_SIZE_XS,
+                            color=MUTED,
+                        ),
+                    ],
+                    spacing=mf.SPACE_3,
+                    expand=True,
+                    horizontal_alignment=mf.CrossAxisAlignment.STRETCH,
+                ),
             ),
         )
 
@@ -569,14 +599,24 @@ class IconClipper:
     def _on_slider(self, key: str, value) -> None:
         if self._updating_controls:
             return
+        if key in ('x_offset', 'y_offset'):
+            number = round(float(value), 2)
+            setattr(self.params, key, number)
+            label = self.value_labels.get(key)
+            if label is not None:
+                label.value = self._format_value(key, number)
+                label.update()
+            self._sync_stage_props(pulse=True)
+            self._save_last_params()
+            return
         if key == 'scale':
             self.params.scale = round(float(value), 2)
             label = self.value_labels.get('scale')
             if label is not None:
                 label.value = self._format_value('scale', self.params.scale)
                 label.update()
+            self._sync_stage_props(pulse=True)
             self._save_last_params()
-            self._request_preview()
             return
         if key == 'size':
             new_size = max(
@@ -596,8 +636,8 @@ class IconClipper:
                 label.value = self._format_value('size', new_size)
                 label.update()
             self._sync_scale_control()
+            self._sync_stage_props(pulse=True)
             self._save_last_params()
-            self._request_preview()
             return
         number = int(round(value))
         setattr(self.params, key, number)
@@ -608,8 +648,10 @@ class IconClipper:
         if key in COLOR_KEYS and self.preset_select.value is not None:
             self.preset_select.value = None
             self.preset_select.update()
+        self._sync_stage_props(pulse=True)
+        if key in COLOR_KEYS:
+            self._request_stage_image()
         self._save_last_params()
-        self._request_preview()
 
     def _apply_preset(self, key: str | None) -> None:
         if not key:
@@ -638,13 +680,14 @@ class IconClipper:
             self.preset_select.update()
         finally:
             self._updating_controls = False
+        self._sync_stage_props(pulse=True)
+        self._request_stage_image()
         self._save_last_params()
-        self._request_preview()
 
     def _on_background(self, value: str) -> None:
         self.params.background = value
+        self._sync_stage_props(pulse=True)
         self._save_last_params()
-        self._request_preview()
 
     def _apply_params_to_controls(self, preset: str | None) -> None:
         self._updating_controls = True
@@ -670,7 +713,8 @@ class IconClipper:
         self.params = IconParams()
         self.params.scale = self._auto_fit_scale()
         self._apply_params_to_controls(preset='original')
-        self._request_preview()
+        self._sync_stage_props(pulse=True)
+        self._request_stage_image()
 
     # ------------------------------------------------------------------ source
 
@@ -719,6 +763,15 @@ class IconClipper:
         self.path_field.update()
         await self._load_source_async(picked)
 
+    def _on_workbench_drop(self, e) -> None:
+        files = getattr(e, 'files', None) or []
+        if not files:
+            return
+        path = files[0]
+        self.path_field.value = path
+        self.path_field.update()
+        self.page.run_task(self._load_source_async, path)
+
     async def _load_source_async(self, raw_path: str) -> None:
         self._path_rev += 1
         self.set_result(f'Loading {Path(raw_path).name} …', 'info')
@@ -733,7 +786,18 @@ class IconClipper:
         self.source = source
         self.params = IconParams()
         self.params.scale = self._auto_fit_scale()
+        try:
+            base_image, png = await asyncio.to_thread(
+                prepare_preview_assets, source.image, self.params
+            )
+        except Exception as exc:  # noqa: BLE001 - shown to the user
+            self.set_result(f'Cannot prepare preview: {exc}', 'error')
+            return
+        self._stage_base_image = base_image
+        self._stage_png_bytes = png
+        self._stage_image_rev += 1
         self._apply_params_to_controls(preset='original')
+        self._build_stage()
         self.info_text.value = (
             f'{source.path.name} · {source.format} '
             f'{source.width}×{source.height}'
@@ -743,44 +807,166 @@ class IconClipper:
             self.path_field.value = str(source.path)
             self.path_field.update()
         self.clear_result()
-        self._request_preview()
 
     # ----------------------------------------------------------------- preview
 
-    def _request_preview(self) -> None:
-        if self.source is None:
-            return
-        self._preview_rev += 1
-        rev = self._preview_rev
-        self.page.run_task(self._preview_task, rev)
+    def _stage_square_bgcolor(self) -> str:
+        if self.page.theme_mode == mf.ThemeMode.DARK:
+            return '#161B1D'
+        return '#FFFFFF'
 
-    async def _preview_task(self, rev: int) -> None:
-        await asyncio.sleep(0.035)
-        if rev != self._preview_rev or self.source is None:
-            return
-        source = self.source
-        params = IconParams(**vars(self.params))
-        dark = self.page.theme_mode == mf.ThemeMode.DARK
+    def _stage_padding_ratio(self) -> float:
+        layout = squircle_layout(self.params.size)
+        return layout.padding / layout.canvas
+
+    def _stage_mask_settings(self) -> tuple[str | None, bool, str | None]:
         try:
-            png = await asyncio.to_thread(
-                render_preview_png, source.image, params, dark=dark
-            )
+            bg = parse_background(self.params.background)
         except ClipError as exc:
-            if rev == self._preview_rev:
-                self.set_result(str(exc), 'error')
+            return None, True, str(exc)
+        if bg is None:
+            return None, True, None
+        return '#%02X%02X%02X' % bg[:3], False, None
+
+    def _stage_scale(self) -> float:
+        auto = self._auto_fit_scale()
+        if auto <= 0:
+            return 1.0
+        return float(self.params.scale) / auto
+
+    def _stage_scale_bounds(self) -> tuple[float, float]:
+        auto = self._auto_fit_scale()
+        lo = max(1.0, round(auto * 0.1, 2))
+        hi = max(300.0, round(auto * 3.0, 2))
+        if auto <= 0:
+            return 0.1, 10.0
+        return lo / auto, hi / auto
+
+    def _create_stage(self) -> mf.MaskedImageStage:
+        mask_bg, checkerboard, _ = self._stage_mask_settings()
+        min_scale, max_scale = self._stage_scale_bounds()
+        return mf.MaskedImageStage(
+            key='workbench:stage',
+            src=self._stage_png_bytes,
+            revision=self._stage_image_rev,
+            width=448,
+            height=448,
+            padding_ratio=self._stage_padding_ratio(),
+            square_bgcolor=self._stage_square_bgcolor(),
+            mask_bgcolor=mask_bg,
+            checkerboard=checkerboard,
+            shape='squircle',
+            exponent=SQUIRCLE_EXPONENT,
+            fit='cover',
+            scale=self._stage_scale(),
+            offset_x=float(self.params.x_offset) / 100.0,
+            offset_y=float(self.params.y_offset) / 100.0,
+            min_scale=min_scale,
+            max_scale=max_scale,
+            interactive=True,
+            wheel_zoom=True,
+            pan_enabled=True,
+            zoom_anchor='cursor',
+            consume_scroll=True,
+            reveal_mode='interaction',
+            reveal_hold_ms=250,
+            overflow_opacity=SQUIRCLE_OPACITY_MASK,
+            overflow_darken=SQUIRCLE_OVERFLOW_DARKEN,
+            on_transform_change=self._on_stage_transform,
+            on_interaction_end=self._on_stage_interaction_end,
+        )
+
+    def _build_stage(self) -> None:
+        self.stage = self._create_stage()
+        self.preview_box.content = self.stage
+        self.preview_box.update()
+
+    def _sync_stage_props(self, *, pulse: bool = False) -> None:
+        stage = self.stage
+        if stage is None or self.source is None:
             return
+        mask_bg, checkerboard, error = self._stage_mask_settings()
+        if error is not None:
+            self.set_result(error, 'error')
+        elif self.result_kind == 'error' and not self.busy:
+            self.clear_result()
+        min_scale, max_scale = self._stage_scale_bounds()
+        scale = max(min_scale, min(max_scale, self._stage_scale()))
+        stage.padding_ratio = self._stage_padding_ratio()
+        stage.square_bgcolor = self._stage_square_bgcolor()
+        stage.mask_bgcolor = mask_bg
+        stage.checkerboard = checkerboard
+        stage.exponent = SQUIRCLE_EXPONENT
+        stage.scale = scale
+        stage.offset_x = float(self.params.x_offset) / 100.0
+        stage.offset_y = float(self.params.y_offset) / 100.0
+        stage.min_scale = min_scale
+        stage.max_scale = max_scale
+        if pulse:
+            self._stage_pulse_rev += 1
+            stage.reveal_pulse = self._stage_pulse_rev
+        stage.update()
+
+    def _request_stage_image(self) -> None:
+        if self.source is None or self._stage_base_image is None:
+            return
+        self._stage_image_task_rev += 1
+        rev = self._stage_image_task_rev
+        self.page.run_task(self._stage_image_task, rev)
+
+    async def _stage_image_task(self, rev: int) -> None:
+        await asyncio.sleep(0.04)
+        if rev != self._stage_image_task_rev or self._stage_base_image is None:
+            return
+        base = self._stage_base_image
+        params = IconParams(**vars(self.params))
+        try:
+            png = await asyncio.to_thread(encode_preview_image, base, params)
         except Exception as exc:  # noqa: BLE001 - shown to the user
-            if rev == self._preview_rev:
+            if rev == self._stage_image_task_rev:
                 self.set_result(f'Preview failed: {exc}', 'error')
             return
-        if rev != self._preview_rev:
+        if rev != self._stage_image_task_rev:
             return
-        self.preview_box.content = mf.Image(
-            src=png, width=448, height=448, fit=mf.BoxFit.CONTAIN
-        )
-        self.preview_box.update()
+        self._stage_png_bytes = png
+        self._stage_image_rev += 1
+        stage = self.stage
+        if stage is not None:
+            stage.src = png
+            stage.revision = self._stage_image_rev
+            stage.update()
         if self.result_kind == 'error' and not self.busy:
             self.clear_result()
+
+    def _on_stage_transform(self, e) -> None:
+        auto = self._auto_fit_scale()
+        if auto <= 0:
+            return
+        x_pct = max(-100.0, min(100.0, float(e.offset_x) * 100.0))
+        y_pct = max(-100.0, min(100.0, float(e.offset_y) * 100.0))
+        self.params.x_offset = x_pct
+        self.params.y_offset = y_pct
+        self.params.scale = float(e.scale) * auto
+        self._updating_controls = True
+        try:
+            for key, value in (
+                ('x_offset', self.params.x_offset),
+                ('y_offset', self.params.y_offset),
+            ):
+                slider = self.sliders[key]
+                slider.value = value
+                slider.update()
+                label = self.value_labels[key]
+                label.value = self._format_value(key, value)
+                label.update()
+        finally:
+            self._updating_controls = False
+        self._sync_scale_control()
+        self._schedule_save_params()
+
+    def _on_stage_interaction_end(self, e) -> None:
+        self._sync_stage_props()
+        self._save_last_params()
 
     # ------------------------------------------------------------------ export
 

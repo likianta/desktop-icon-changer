@@ -394,6 +394,36 @@ def render_icon(
 
 # ----------------------------------------------------------------- preview
 
+PREVIEW_MAX_SIDE = 1280
+
+
+def prepare_preview_image(source: Image.Image) -> Image.Image:
+    """Returns a preview-sized RGBA copy of `source` (aspect preserved)."""
+    width, height = source.size
+    longest = max(width, height)
+    if longest <= PREVIEW_MAX_SIDE:
+        return source.copy()
+    scale = PREVIEW_MAX_SIDE / longest
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+    return source.resize(size, Image.Resampling.LANCZOS)
+
+
+def encode_preview_image(
+    preview_image: Image.Image, params: IconParams
+) -> bytes:
+    """Encodes the color-adjusted preview image as PNG bytes for Flutter."""
+    adjusted = apply_color_adjustments(preview_image, params)
+    buffer = io.BytesIO()
+    adjusted.save(buffer, format='PNG', compress_level=3)
+    return buffer.getvalue()
+
+
+def prepare_preview_assets(
+    source: Image.Image, params: IconParams
+) -> tuple[Image.Image, bytes]:
+    preview_image = prepare_preview_image(source)
+    return preview_image, encode_preview_image(preview_image, params)
+
 
 @lru_cache(maxsize=8)
 def _checkerboard(size: int) -> Image.Image:
