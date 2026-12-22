@@ -18,8 +18,10 @@ from .clipper import SourceImage
 from .clipper import SQUIRCLE_EXPONENT
 from .clipper import SQUIRCLE_OPACITY_MASK
 from .clipper import SQUIRCLE_OVERFLOW_DARKEN
+from .clipper import covers_squircle
 from .clipper import encode_preview_image
 from .clipper import export_ico
+from .clipper import is_opaque_image
 from .clipper import load_last_params
 from .clipper import load_source_image
 from .clipper import parse_background
@@ -171,6 +173,18 @@ class IconClipper:
             ),
             on_change=lambda e: self._on_background(e.control.value),
         )
+        self.calibrate_button = mf.Button(
+            key='param:calibrate',
+            content='Calibrate',
+            leading=mf.LucideIcons.FOCUS,
+            variant=mf.ButtonVariant.GHOST,
+            size=mf.ButtonSize.SM,
+            tooltip=(
+                'Center the working image and scale it up until it fills '
+                'the SquircleMask'
+            ),
+            on_click=lambda e: self.calibrate_working_image(),
+        )
         self.load_last_button = mf.Button(
             key='param:load-last',
             content='Load last',
@@ -186,6 +200,7 @@ class IconClipper:
                     [
                         self._section_title('Transform'),
                         mf.Container(expand=True),
+                        self.calibrate_button,
                         self.load_last_button,
                     ],
                     vertical_alignment=mf.CrossAxisAlignment.CENTER,
@@ -356,6 +371,39 @@ class IconClipper:
         self._sync_stage_props(pulse=True)
         self._request_stage_image()
         self.set_result('Loaded last parameters.', 'info')
+
+    def calibrate_working_image(self) -> None:
+        if self.source is None or self._stage_base_image is None:
+            self.set_result('Choose an image first.', 'error')
+            return
+        if not is_opaque_image(self.source.image):
+            self.set_result(
+                'Calibration skipped: the image has transparent pixels.',
+                'info',
+            )
+            return
+        if covers_squircle(self.source.image, self.params):
+            self.set_result(
+                'The working image already covers the SquircleMask.', 'info'
+            )
+            return
+        # Step 1: center the working image on the SquircleMask.
+        self.params.x_offset = 0.0
+        self.params.y_offset = 0.0
+        scaled = False
+        # Step 2: still not covering after centering -> scale up until it fits.
+        if not covers_squircle(self.source.image, self.params):
+            self.params.scale = self._auto_fit_scale()
+            scaled = True
+        self._apply_params_to_controls(preset=self.preset_select.value)
+        self._sync_stage_props(pulse=True)
+        self._save_last_params()
+        self.set_result(
+            'Calibrated: scaled and centered the working image.'
+            if scaled
+            else 'Calibrated: centered the working image.',
+            'ok',
+        )
 
     def _make_slider(self, key: str) -> mf.Control:
         label, min_v, max_v, _ = SLIDER_SPECS[key]
@@ -962,6 +1010,10 @@ class IconClipper:
         finally:
             self._updating_controls = False
         self._sync_scale_control()
+        # Keep the stage's own props in step with the gesture so that later
+        # external updates (for example Calibrate restoring an older value)
+        # are still sent to and applied by the client.
+        self._sync_stage_props()
         self._schedule_save_params()
 
     def _on_stage_interaction_end(self, e) -> None:

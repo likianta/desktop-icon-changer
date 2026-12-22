@@ -292,6 +292,35 @@ def squircle_mask(size: int, exponent: float = SQUIRCLE_EXPONENT) -> Image.Image
     return mask
 
 
+def is_opaque_image(image: Image.Image) -> bool:
+    """True when the image itself has no transparent pixels."""
+    if 'A' not in image.getbands():
+        return True
+    return image.getchannel('A').getextrema()[0] >= 255
+
+
+def covers_squircle(image: Image.Image, params: IconParams) -> bool:
+    """Whether the transformed image fully covers the SquircleMask area.
+
+    The squircle touches each side of its bounding square at the side midpoint,
+    so for an axis-aligned image rectangle covering the squircle is equivalent
+    to covering that inner square after applying ``params`` scale and offset.
+    """
+    inner = float(max(1, params.size))
+    factor = max(0.001, float(params.scale) / 100.0)
+    width = image.width * factor
+    height = image.height * factor
+    cx = inner / 2.0 + float(params.x_offset) / 100.0 * inner
+    cy = inner / 2.0 + float(params.y_offset) / 100.0 * inner
+    eps = 1e-6 * inner
+    return (
+        cx - width / 2.0 <= eps
+        and cx + width / 2.0 >= inner - eps
+        and cy - height / 2.0 <= eps
+        and cy + height / 2.0 >= inner - eps
+    )
+
+
 # ----------------------------------------------------------------- render
 
 
